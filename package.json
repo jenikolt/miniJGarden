@@ -1,0 +1,22 @@
+{
+  "name": "minijgarden",
+  "version": "1.0.0",
+  "description": "Сэкитэй — интерактивная Three.js-миниатюра японского сада камней",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "check": "node tools/check-modules.mjs",
+    "shot": "node tools/shot.mjs",
+    "qa": "node tools/qa.mjs",
+    "start": "node tools/serve.mjs"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1"
+  }
+}
