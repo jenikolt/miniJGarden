@@ -1,0 +1,60 @@
+// app/panels.js — боковые листы: гармония и путь, меню сада, помощь.
+import { $, h } from './hud.js';
+import { icon } from './icons.js';
+
+export function createPanels(ctx, app) {
+  let open = null, timer = 0; const G = () => ctx.parts.game, C = () => G()?.content || {}, click = () => ctx.bus.emit('ui:click');
+  const btn = (text, fn, cls = '') => h('button', { type: 'button', class: 'big ' + cls, text, onclick: () => { click(); fn(); } });
+  const sw = (title, sub, on, fn) => { const b = h('button', { type: 'button', class: 'row', role: 'switch', 'aria-checked': String(on), onclick: () => { click(); on = !on; b.setAttribute('aria-checked', String(on)); fn(on); } }, h('div', {}, h('b', { text: title }), sub ? h('small', { text: sub }) : null), h('span', { class: 'sw' })); return b; };
+  const range = (label, key) => h('label', { class: 'row' }, h('span', { text: label }), h('input', { type: 'range', min: 0, max: 100, value: Math.round(app.settings[key] * 100), 'aria-label': label, oninput: (e) => { app.settings[key] = e.target.value / 100; app.applyVolumes(); }, onchange: () => app.saveSettings() }));
+
+  const pages = {
+    harmony() {
+      const e = G().evaluate(), c = C(), g = G(), j = g.journey, out = [];
+      out.push(h('p', { text: `${Math.round(e.harmony)} из 100. ${e.level}. ${c.harmony.text}` }));
+      if (e.hint?.text) out.push(h('h3', { text: 'Что попробовать' }), h('p', { text: e.hint.text }));
+      if (!j.hidden) {
+        out.push(h('h3', { text: c.journey.title }), h('p', { text: j.complete ? c.journey.complete : c.journey.text }));
+        out.push(...j.steps.map((s) => h('div', { class: 'step' + (s.done ? ' done' : ''), html: icon(s.done ? 'check' : 'circle') + `<div>${s.title}<small>${s.done ? '' : s.text}</small></div>` })));
+        out.push(btn(c.journey.hide, () => { j.hide(); app.save(); render(); }, 'line'));
+      } else out.push(btn(c.journey.show, () => { j.show(); render(); }, 'line'));
+      const th = g.themes, t = th.current;
+      out.push(h('h3', { text: c.themesTitle }), h('p', { text: t ? '' : c.themesText }));
+      if (t) { const v = th.progress(); out.push(h('div', { class: 'pr' + (v >= 0.75 ? ' on' : '') }, h('div', { class: 'pr-t', html: `<b>${t.title}</b><i lang="ja">${t.jp}</i><em>${Math.round(v * 100)}%</em>` }), h('div', { class: 'bar', html: `<i style="width:${v * 100}%"></i>` }), h('p', { text: t.text + ' ' + t.hint }))); }
+      out.push(btn(t ? c.themesNext : 'Взять тему', () => { if (t) th.next(); else th.choose(th.ofDay().id); app.save(); render(); }, 'line'));
+      out.push(h('h3', { text: 'Старые советы' }));
+      out.push(...e.principles.map((p) => h('button', { type: 'button', class: 'pr' + (p.on ? ' on' : ''), 'aria-expanded': 'false', onclick: (ev) => { const b = ev.currentTarget; b.setAttribute('aria-expanded', String(b.getAttribute('aria-expanded') !== 'true')); } },
+        h('div', { class: 'pr-t', html: `<b>${p.title}</b><i lang="ja">${p.jp}</i><em>${p.relevant === false ? 'позже' : Math.round(p.score * 100) + '%'}</em>` }), h('div', { class: 'bar', html: `<i style="width:${p.relevant === false ? 0 : p.score * 100}%"></i>` }), h('p', { text: p.short }), h('p', { class: 'long', text: p.long }))));
+      return [c.harmony.title, out];
+    },
+    menu() {
+      const c = C(), s = app.settings;
+      return ['Сад', [
+        btn('Созерцать', () => { close(); app.watch(true); }),
+        h('h3', { text: c.presetsTitle }), h('p', { text: c.presetsText }), h('div', { class: 'grid2' }, ...c.presets.map((p) => btn(p.title, () => { close(); app.preset(p); }, 'line'))),
+        h('h3', { text: 'Настройки' }),
+        sw('Подсказки мест', 'Кружки на песке, когда камень в руке', s.hints, (v) => { s.hints = v; app.saveSettings(); app.refreshHints(); }),
+        sw('Время идёт само', 'Полные сутки за 14 минут', ctx.env.auto, (v) => { ctx.env.auto = v; s.auto = v; app.saveSettings(); }),
+        range('Громкость', 'master'), range('Музыка', 'music'), range('Природа', 'nature'),
+        h('h3', { text: 'Ещё' }),
+        h('div', { class: 'grid2' }, btn('Снимок сада', () => { close(); app.photo(); }, 'line'), btn('Трёхстишие', () => { close(); ctx.bus.emit('game:koan', { text: G().koan() }); }, 'line'), btn('Как играть', () => show('help'), 'line'), btn(c.about.title, () => show('about'), 'line')),
+        btn('Начать с начала', () => show('reset'), 'red'),
+      ]];
+    },
+    reset() { const r = C().reset; return [r.title, [h('p', { text: r.text }), btn(r.confirm, () => { close(); app.reset(); }, 'red'), btn(r.sandOnly, () => { close(); app.whole('none'); }, 'line'), btn(r.cancel, close, 'line')]]; },
+    help() {
+      const c = C().help, touch = matchMedia('(pointer: coarse)').matches, tab = (t, a) => [h('h3', { text: t }), ...a.map(([k, v]) => h('div', { class: 'row' }, h('div', { html: `<b>${k}</b><small>${v}</small>` })))];
+      const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) && !navigator.standalone ? [h('h3', { text: 'На экран «Домой»' }), h('p', { text: 'В Safari: «Поделиться», затем «На экран „Домой“». Сад откроется на весь экран и будет работать без сети.' })] : [];
+      return [c.title, [h('p', { text: c.note }), ...(touch ? tab('Касания', c.touch) : [...tab('Мышь', c.mouse), ...tab('Клавиатура', c.keyboard)]), ...ios]];
+    },
+    about() { const a = C().about; return [a.title, [...a.text.map((t) => h('p', { text: t })), h('p', { text: a.credits })]]; },
+  };
+  function render() {
+    if (!open) return; const body = $('sheetBody'), top = body.scrollTop; let page; try { page = pages[open](); } catch (e) { console.error(e); page = ['Сад', [h('p', { text: 'Раздел не открылся. Закройте лист и попробуйте ещё раз.' })]]; }
+    const back = ['help', 'about', 'reset'].includes(open);
+    body.replaceChildren(h('div', { class: 'sh-head' }, h('h2', { text: page[0] }), h('button', { type: 'button', class: 'ib', 'aria-label': back ? 'Назад' : 'Закрыть', html: icon(back ? 'undo' : 'close'), onclick: () => { click(); if (back) show('menu'); else close(); } })), ...page[1]); body.scrollTop = top;
+  }
+  function show(name) { open = name; $('sheetBody').scrollTop = 0; render(); const s = $('sheet'); s.classList.add('on'); s.inert = false; s.setAttribute('aria-hidden', 'false'); ctx.bus.emit('ui:open'); }
+  function close() { if (!open) return; open = null; const s = $('sheet'); s.classList.remove('on'); s.inert = true; s.setAttribute('aria-hidden', 'true'); ctx.bus.emit('ui:close'); }
+  return { show, close, toggle: (n) => (open === n ? close() : show(n)), get open() { return open; }, render, update(dt) { if (open === 'harmony' && (timer -= dt) < 0) { timer = 2; if (!$('sheetBody').querySelector('[aria-expanded=true]')) render(); } } };
+}

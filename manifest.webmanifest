@@ -1,0 +1,19 @@
+{
+  "id": "./",
+  "name": "Сэкитэй — сад камней",
+  "short_name": "Сэкитэй",
+  "description": "Маленький японский дворик: камни, песок, грабли, карпы и вечерние фонарики.",
+  "lang": "ru",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f4eee1",
+  "theme_color": "#d9d6c6",
+  "categories": ["games", "lifestyle"],
+  "icons": [
+    { "src": "./assets/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./assets/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "./assets/icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

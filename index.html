@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <title>Сэкитэй — сад камней</title>
+  <meta name="description" content="Японский дворик с садом камней: расставляйте камни по правилам каресансуй, рисуйте граблями на песке, встречайте вечер с фонариками. Работает офлайн.">
+  <meta name="theme-color" content="#d9d6c6">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Сэкитэй">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/icon-180.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./css/fonts.css">
+  <link rel="stylesheet" href="./css/style.css">
+</head>
+<body data-ready="false" data-tool="hand">
+  <canvas id="stage" role="img" aria-label="Японский дворик: песчаный сад камней перед домиком, пруд с карпами и мостиком, бамбуковая ограда"></canvas>
+  <div id="ui" hidden>
+    <header class="top">
+      <button type="button" class="harmony" id="harmonyBtn" aria-label="Гармония сада">
+        <svg viewBox="0 0 64 64" aria-hidden="true"><circle class="enso-bg" cx="32" cy="32" r="25"/><path id="enso" class="enso" pathLength="100" d="M38 8.5C22 3.5 7 16 7 32.5 7 47 18.500 57.500 32.500 57.300 47 57 57.500 46 57 32 56.600 21 50 13 41.500 10"/></svg>
+        <span id="harmonyNum">0</span>
+      </button>
+      <div class="title"><b>Сэкитэй</b><span id="subtitle">сад камней</span></div>
+      <div class="top-right" id="topRight"></div>
+    </header>
+    <div class="hintline" id="hintline" aria-live="polite"></div>
+    <div class="dock">
+      <div class="stonebar" id="stonebar" hidden></div>
+      <div class="tray" id="tray" hidden></div>
+      <nav class="tools" id="tools" aria-label="Инструменты"></nav>
+    </div>
+    <div class="toast" id="toast" role="status"></div>
+    <aside class="sheet" id="sheet" aria-hidden="true" inert><div class="sheet-body" id="sheetBody"></div></aside>
+    <button type="button" class="wake" id="wake" hidden>Вернуться в сад</button>
+  </div>
+  <div class="boot" id="boot">
+    <div class="boot-in">
+      <div class="boot-kanji" lang="ja" aria-hidden="true">石庭</div>
+      <h1>Сэкитэй</h1>
+      <p>Маленький сад камней</p>
+      <div class="boot-bar"><i id="bootBar"></i></div>
+      <div id="bootLabel" class="boot-label">Открываем калитку</div>
+      <button type="button" id="enter" class="enter" hidden>Войти в сад</button>
+      <small id="bootNote" hidden>Лучше со звуком</small>
+    </div>
+  </div>
+  <script src="./dist/garden.bundle.js"></script>
+</body>
+</html>
