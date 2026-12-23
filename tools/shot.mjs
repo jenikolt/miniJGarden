@@ -35,6 +35,7 @@ try {
     const info = await page.evaluate(async ({ cam, fov, steps, ev, first }) => {
       const G = window.__garden, ctx = G.ctx; let result;
       if (cam) { ctx.freeCamera = true; const c = cam.split(',').map(Number); ctx.camera.position.set(c[0], c[1], c[2]); ctx.camera.lookAt(c[3], c[4], c[5]); }
+      if (first && !document.querySelector('.tool')) document.getElementById('boot')?.remove(); // без app заставку убрать некому
       if (fov) { ctx.camera.fov = +fov; ctx.camera.updateProjectionMatrix(); }
       if (first) { G.step(1 / 30, steps); if (ev) { result = await (new Function('G', 'ctx', 'THREE', 'return (async()=>{' + (/\breturn\b/.test(ev) ? ev : 'return (' + ev + ')') + '})()'))(G, ctx, G.THREE); } }
       ctx.shadowsDirty = true;
