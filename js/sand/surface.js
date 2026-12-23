@@ -40,6 +40,7 @@ vec3 sandCol = mix(vec3(0.63, 0.575, 0.485), vec3(0.72, 0.675, 0.59), macro);
 sandCol *= 1.0 + fine * (g1 - 0.5) * 0.24; sandCol = mix(sandCol, vec3(0.30, 0.27, 0.24), fine * step(0.94, g2) * 0.55); sandCol = mix(sandCol, vec3(0.9, 0.87, 0.8), fine * step(g2, 0.05) * 0.5);
 float ao = clamp(1.0 + (h0 - around) * 17.0, 0.6, 1.1); float damp = smoothstep(-0.008, -0.034, h0);
 sandCol *= ao * mix(1.0, 0.8, damp);
+sandCol *= mix(vec3(1.0), vec3(0.74, 0.70, 0.62), uNight); // ночью песок не спорит с фонарями
 diffuseColor.rgb = sandCol;`)
       .replace('#include <normal_fragment_maps>', `
 vec3 nW = normalize(vec3(-hx / (2.0 * uMeter) * 1.15 + fine * (g1 - 0.5) * 0.28, 1.0, -hz / (2.0 * uMeter) * 1.15 + fine * (g2 - 0.5) * 0.28));

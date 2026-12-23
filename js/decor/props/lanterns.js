@@ -47,7 +47,7 @@ function makeHalos(lamps, uLit) {
   const m = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uLit },
     vertexShader: `attribute vec4 aC; attribute float aLamp; uniform float uLit[${N}]; varying vec2 vP; varying float vL;
-      void main(){ vP = position.xy; vL = uLit[int(aLamp + 0.5)]; vec4 v = viewMatrix * vec4(aC.xyz, 1.0); v.xyz -= normalize(v.xyz) * 0.3; v.xy += position.xy * aC.w * (0.92 + 0.08 * vL);
+      void main(){ vP = position.xy; vL = uLit[int(aLamp + 0.5)]; vec4 v = viewMatrix * vec4(aC.xyz, 1.0); v.xyz -= normalize(v.xyz) * (aLamp > 6.5 ? 0.8 : 0.3); /* каменные: перед кромкой крыши, иначе ореол режет её пополам */ v.xy += position.xy * aC.w * (0.92 + 0.08 * vL);
       gl_Position = vL > 0.004 ? projectionMatrix * v : vec4(2.0, 2.0, 2.0, 1.0); }`,
     fragmentShader: `varying vec2 vP; varying float vL;
       void main(){ float r = length(vP); if (r > 1.0) discard; float a = pow(1.0 - r, 2.6) * 0.42 + exp(-r * r * 38.0) * 0.16; gl_FragColor = vec4(vec3(1.0, 0.56, 0.22) * a * vL, 1.0); }`,
@@ -132,8 +132,8 @@ export function createLanterns(ctx, batch) {
   // --- три настоящих источника ---
   const light = (x, y, z, power, dist, color = 0xffa04e) => { const l = new THREE.PointLight(color, 0, dist, 1.7); l.position.set(x, y, z); l.userData.power = power; group.add(l); return l; };
   const lHouse = light(-6.1, 1.7, -0.95, 10, 9);
-  const lSand = light(lamps[7].cx - 0.34, lamps[7].cy - 0.12, lamps[7].cz + 0.36, 16, 10);
-  const lPond = light(lamps[8].cx + 0.4, lamps[8].cy - 0.06, lamps[8].cz - 0.12, 5, 6.5);
+  const lSand = light(lamps[7].cx - 0.34, lamps[7].cy - 0.12, lamps[7].cz + 0.36, 11, 10);
+  const lPond = light(lamps[8].cx, lamps[8].cy - 0.1, lamps[8].cz, 5, 6.5);
 
   // --- состояние пламени ---
   const flame = lamps.map((l, i) => ({ on: ctx.env.lantern > 0.3, wait: -1, next: false, age: 9, level: 0, ph: R.range(0, 50), gain: i >= 1 && i <= 5 ? 1 : i === 0 || i === 6 ? 0.85 : 1.15 }));

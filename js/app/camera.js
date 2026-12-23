@@ -21,7 +21,7 @@ export function createCameraRig(ctx) {
       case 'pond': return { x: 7.4, y: -0.1, z: -0.6, yaw: 38 * D, pitch: 34 * D, dist: portrait ? 15 : 11.5, fov: f };
       case 'house': return { x: -5, y: 1.35, z: -2.4, yaw: 17 * D, pitch: 9 * D, dist: portrait ? 11 : 9, fov: f };
       case 'chimes': return { x: PLACES.catBed.x + 0.6, y: 1.7, z: HOUSE.eave.z, yaw: 24 * D, pitch: 3 * D, dist: portrait ? 6 : 5, fov: f };
-      default: return portrait ? { x: -0.6, y: 0.3, z: 0.6, yaw: 32 * D, pitch: 38 * D, dist: fit(17.5, 14, f), fov: f } : { x: -0.4, y: 0.4, z: 0.2, yaw: 25 * D, pitch: 26 * D, dist: Math.max(22, fit(22, 12.5, f)), fov: f };
+      default: return portrait ? { x: -0.6, y: 0.3, z: 0.6, yaw: 32 * D, pitch: 38 * D, dist: fit(19.5, 14, f), fov: f } : { x: -0.4, y: 0.4, z: 0.2, yaw: 25 * D, pitch: 26 * D, dist: Math.max(22, fit(22, 12.5, f)), fov: f };
     }
   }
   const wrapYaw = () => { goal.yaw = cur.yaw + (((goal.yaw - cur.yaw + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; };

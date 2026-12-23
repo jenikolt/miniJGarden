@@ -26,7 +26,7 @@ async function boot() {
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false; // тени обновляются по расписанию, см. frame()
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(32, 1, 0.5, 220);
+  const camera = new THREE.PerspectiveCamera(32, 1, 0.4, 700);
   camera.position.set(8.5, 9.5, 18.5); camera.lookAt(-0.5, 0.2, 0);
 
   const bus = createBus();
