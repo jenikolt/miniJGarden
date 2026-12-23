@@ -9,7 +9,7 @@ import { createThumbs } from './thumbs.js';
 
 const KEY = 'miniJGarden:settings';
 export function createApp(ctx) {
-  const settings = { master: 0.8, music: 0.6, nature: 0.8, sound: true, hints: true, auto: false, time: null };
+  const settings = { master: 0.75, music: 0.75, nature: 0.75, sound: true, hints: true, auto: false, time: null };
   try { Object.assign(settings, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* приватный режим */ }
   const app = { settings }; let selected = null, held = null, hintT = 0, harmT = 0, watching = false, wakeT = 0, entered = false, scoreT = 0;
   const rig = (app.rig = createCameraRig(ctx)), S = () => ctx.parts.sand, G = () => ctx.parts.game;
