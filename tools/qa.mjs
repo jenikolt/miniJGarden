@@ -4,10 +4,15 @@
 import { chromium } from 'playwright-core';
 import http from 'node:http'; import path from 'node:path';
 import { readFile, mkdir, rm, writeFile } from 'node:fs/promises'; import { pathToFileURL } from 'node:url';
-import { ROOT } from './bundle.mjs';
+import { spawn } from 'node:child_process'; import { ROOT } from './bundle.mjs';
 const remote = process.argv.find((a) => a.startsWith('--url='))?.slice(6);
+const part = process.argv.find((a) => a.startsWith('--part='))?.slice(7);
 const LOCK = path.join(ROOT, '.shot.lock'), SHOTS = path.join(ROOT, 'qa/shots'); await mkdir(SHOTS, { recursive: true });
-for (;;) { try { await mkdir(LOCK); break; } catch { await new Promise((r) => setTimeout(r, 1000)); } }
+if (!part) { // дирижёр: независимые части параллельно, замер CPU — отдельно, чтобы цифры были честными
+  for (;;) { try { await mkdir(LOCK); break; } catch { await new Promise((r) => setTimeout(r, 1000)); } }
+  const run = (p) => new Promise((ok) => { const c = spawn(process.execPath, [process.argv[1], '--part=' + p, ...(remote ? ['--url=' + remote] : [])]); let o = ''; c.stdout.on('data', (d) => (o += d)); c.stderr.on('data', (d) => (o += d)); c.on('close', (code) => { console.log(`[${p}]\n${o.trimEnd()}`); ok(code); }); });
+  const codes = await Promise.all(['desktop', 'mobile', ...(remote ? [] : ['file']), 'pwa'].map(run)); codes.push(await run('live')); await rm(LOCK, { recursive: true, force: true }); const bad = codes.filter(Boolean).length; console.log(bad ? `ПРОВАЛЕНО частей: ${bad}` : 'Все части пройдены'); process.exit(bad ? 1 : 0);
+}
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
 const site = path.join(ROOT, 'qa/site'); let online = true;
 const server = http.createServer(async (q, s) => { if (!online) return q.socket.destroy(); const p = decodeURIComponent(q.url.split('?')[0]); try { const b = await readFile(path.join(site, p === '/' ? 'index.html' : p)); s.setHeader('content-type', MIME[path.extname(p === '/' ? 'index.html' : p)] || 'application/octet-stream'); s.end(b); } catch { s.statusCode = 404; s.end(); } }).listen(0, '127.0.0.1');
@@ -21,7 +26,7 @@ const step = (p, n = 30) => p.evaluate((n) => window.__garden.step(1 / 30, n), n
 const at = (p, x, z, y = 0.03) => p.evaluate(([x, y, z]) => { const G = window.__garden, v = new G.THREE.Vector3(x, y, z); G.ctx.camera.updateMatrixWorld(); v.project(G.ctx.camera); return [((v.x + 1) / 2) * innerWidth, ((1 - v.y) / 2) * innerHeight]; }, [x, y, z]);
 const state = (p) => p.evaluate(() => { const c = window.__garden.ctx, s = c.parts.sand; return { stones: s.stones.map((q) => ({ id: q.id, kind: q.kind, x: +q.x.toFixed(2), z: +q.z.toFixed(2), state: q.state, bushes: q.bushes.length, ringN: q.ringN })), raked: s.stats().raked, rings: s.stats().rings, harmony: c.parts.game.state.harmony, hour: c.env.hour, lantern: c.env.lantern, tool: c.app.input.tool }; });
 try {
-  // ---- Десктоп ----
+  if (part === 'desktop') {
   const pg = await browser.newPage({ viewport: { width: 1280, height: 800 } }); watch(pg, 'desktop');
   const t0 = Date.now(); await pg.goto(base + '?qa'); await ready(pg); check('загрузка', true, Date.now() - t0 + ' мс'); await step(pg, 5); await pg.screenshot({ path: SHOTS + '/01-boot.png' });
   check('части собраны', (await pg.evaluate(() => Object.keys(window.__garden.ctx.parts).length)) === 9); await pg.click('#enter'); await pg.waitForTimeout(1000); await step(pg, 160);
@@ -29,32 +34,35 @@ try {
   await pg.click('button[aria-label="Камни"]'); await pg.click('.card:has-text("Стоячий")'); await step(pg, 40); await drag(await at(pg, -3, 2.6), await at(pg, -3.4, 2.3), 6);
   await pg.click('.card:has-text("Лежачий")'); await drag(await at(pg, -2, 3), await at(pg, -2.3, 3), 4); await pg.click('.card:has-text("Плоский")'); await drag(await at(pg, 1, 4), await at(pg, 1.2, 4.1), 4);
   let s = await state(pg); check('три камня поставлены мышью', s.stones.length === 3 && s.stones.every((q) => q.state === 'rest'), s.stones.map((q) => [q.kind, q.x, q.z])); await pg.screenshot({ path: SHOTS + '/02-stones.png' });
-  await pg.click('button[aria-label="Рука"]'); const from = s.stones[2]; await drag(await at(pg, from.x, from.z, 0.1), await at(pg, 0.4, 4.6, 0.1), 10); s = await state(pg); check('камень переносится', Math.hypot(s.stones[2].x - from.x, s.stones[2].z - from.z) > 0.4, s.stones[2]);
+  await pg.click('button[aria-label="Рука"]'); const from = s.stones[2]; await drag(await at(pg, from.x, from.z, 0.1), await at(pg, -4.1, 3.7, 0.1), 10); s = await state(pg); check('камень переносится', Math.hypot(s.stones[2].x - from.x, s.stones[2].z - from.z) > 0.4, s.stones[2]);
   await pg.click('button[aria-label="Разравниватель"]'); await pg.click('.chip:has-text("Разгладить")'); await step(pg, 60); const r0 = (await state(pg)).raked;
   await pg.click('button[aria-label="Грабли"]'); await drag(await at(pg, -5, 1), await at(pg, 2.4, 1.1), 30, 2); const r1 = (await state(pg)).raked; check('грабли рисуют узор', r0 < 0.02 && r1 > r0 + 0.03, { r0, r1 });
   await pg.click('.chip:has-text("линии")'); await step(pg, 260); s = await state(pg); check('узор на весь сад', s.raked > 0.95, s.raked);
   await pg.click('button[aria-label="Палочка"]'); await drag(await at(pg, -0.5, 1.6), await at(pg, 1.6, 2.4), 20, 2); await pg.click('button[aria-label="Кольца"]'); await pg.mouse.click(...(await at(pg, s.stones[0].x, s.stones[0].z, 0.3))); await step(pg, 80); s = await state(pg); check('кольца вокруг камня', s.rings[0].coverage > 0.6, s.rings);
-  await pg.click('button[aria-label="Зелень"]'); await pg.click('.card:has-text("Мох")'); await pg.mouse.click(...(await at(pg, s.stones[1].x, s.stones[1].z, 0.2))); await step(pg, 50); s = await state(pg); check('зелень посажена', s.stones.some((q) => q.bushes === 1)); await step(pg, 30); await pg.screenshot({ path: SHOTS + '/03-raked.png' }); check('гармония растёт', (s = await state(pg)).harmony > 40, s.harmony);
+  await pg.click('button[aria-label="Зелень"]'); await pg.click('.card:has-text("Мох")'); await pg.mouse.click(...(await at(pg, s.stones[1].x, s.stones[1].z, 0.2))); await step(pg, 50); s = await state(pg); check('зелень посажена', s.stones.some((q) => q.bushes === 1)); await step(pg, 30); await pg.screenshot({ path: SHOTS + '/03-raked.png' }); check('гармония растёт', (s = await state(pg)).harmony > 55, s.harmony);
   await pg.click('button[title="Отменить"]'); await step(pg, 5); check('отмена', (await state(pg)).stones.every((q) => q.bushes === 0));
   await pg.click('#harmonyBtn'); await pg.waitForTimeout(700); await pg.screenshot({ path: SHOTS + '/04-harmony.png' }); await pg.keyboard.press('Escape'); await pg.waitForTimeout(600);
   await pg.click('button[title="Время суток"]'); await step(pg, 150); s = await state(pg); check('вечер и фонари', s.lantern > 0.9, { hour: s.hour }); await pg.evaluate(() => window.__garden.ctx.app.rig.go('overview')); await step(pg, 120); await pg.screenshot({ path: SHOTS + '/05-evening.png' });
   await pg.click('button[title="Меню сада"]'); await pg.waitForTimeout(600); await pg.screenshot({ path: SHOTS + '/06-menu.png' }); await pg.click('.big:has-text("Пятнадцать")'); await step(pg, 420); s = await state(pg); check('пресет Рёан-дзи', s.stones.length === 15, { harmony: s.harmony }); await pg.waitForTimeout(500); await pg.screenshot({ path: SHOTS + '/07-ryoanji.png' });
   await pg.click('button[title="Меню сада"]'); await pg.waitForTimeout(600); await pg.click('.big.red'); await pg.click('.big.red'); await step(pg, 60); s = await state(pg); check('сброс', s.stones.length === 0 && s.raked < 0.02); const info = await step(pg, 1); check('бюджет кадра', info.calls <= 260 && info.triangles < 900000, { calls: info.calls, tris: info.triangles }); await pg.close();
-  // ---- Живой цикл: CPU ----
+  }
+  if (part === 'live') {
   const cpu = await browser.newPage({ viewport: { width: 1280, height: 800 } }); watch(cpu, 'live'); await cpu.goto(base); await ready(cpu); await cpu.click('#enter'); await cpu.waitForTimeout(3500); const cdp = await cpu.context().newCDPSession(cpu); await cdp.send('Performance.enable'); const M = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]));
   const a = await M(), f0 = await cpu.evaluate(() => window.__garden.stats.frames); await cpu.waitForTimeout(6000); const b = await M(), f1 = await cpu.evaluate(() => window.__garden.stats.frames); const load = (b.TaskDuration - a.TaskDuration) / (b.Timestamp - a.Timestamp), fps = (f1 - f0) / 6; check('покой: главный поток', load < 0.35, { load: (load * 100).toFixed(1) + '%', fps: fps.toFixed(0), heapMB: Math.round(b.JSHeapUsedSize / 1048576) }); await cpu.close();
-  // ---- Телефон ----
+  }
+  if (part === 'mobile') {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' }); const m = await ctx.newPage(); watch(m, 'mobile'); await m.goto(base + '?qa'); await ready(m); await step(m, 3); await m.screenshot({ path: SHOTS + '/10-m-boot.png' }); await m.tap('#enter'); await m.waitForTimeout(1000); await step(m, 160); await m.screenshot({ path: SHOTS + '/11-m-stone.png' });
   const tc = await ctx.newCDPSession(m), touch = (type, pts) => tc.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
   let p = await at(m, -2.5, 2.4); await touch('touchStart', [p]); await step(m, 6); await touch('touchMove', [[p[0] + 12, p[1] + 10]]); await step(m, 20); await touch('touchEnd', []); await step(m, 40); check('касание ставит камень', (await state(m)).stones.length === 1, (await state(m)).stones);
   await m.tap('button[aria-label="Грабли"]'); const p0 = await at(m, -5, 4.6), p1 = await at(m, 2, 4.4); await touch('touchStart', [p0]); for (let i = 1; i <= 20; i++) { await touch('touchMove', [[p0[0] + ((p1[0] - p0[0]) * i) / 20, p0[1] + ((p1[1] - p0[1]) * i) / 20]]); await step(m, 2); } await touch('touchEnd', []); await step(m, 20); await m.screenshot({ path: SHOTS + '/12-m-rake.png' });
-  const d0 = await m.evaluate(() => window.__garden.ctx.camera.position.length()), n0 = (await state(m)).stones.length; await touch('touchStart', [[150, 400], [240, 400]]); for (let i = 1; i <= 10; i++) { await touch('touchMove', [[150 - i * 7, 400], [240 + i * 7, 400]]); await step(m, 2); } await touch('touchEnd', []); await step(m, 30); check('щипок приближает', (await m.evaluate(() => window.__garden.ctx.camera.position.length())) < d0 - 1 && (await state(m)).stones.length === n0);
+  const dist = () => m.evaluate(() => window.__garden.ctx.app.rig.distance), d0 = await dist(), n0 = (await state(m)).stones.length; await touch('touchStart', [[150, 400], [240, 400]]); for (let i = 1; i <= 10; i++) { await touch('touchMove', [[150 - i * 7, 400], [240 + i * 7, 400]]); await step(m, 2); } await touch('touchEnd', []); await step(m, 30); check('щипок приближает', (await dist()) < d0 * 0.7 && (await state(m)).stones.length === n0, { d0, d1: await dist(), n0, n1: (await state(m)).stones.length });
   const over = await m.evaluate(() => [...document.querySelectorAll('#ui button')].filter((e) => { if (e.closest('.sheet,[hidden]')) return false; const r = e.getBoundingClientRect(); return r.width && (r.left < -1 || r.right > innerWidth + 1) && !e.closest('.tray,.stonebar'); }).map((e) => e.textContent || e.title)); check('кнопки в пределах экрана', over.length === 0, over); await m.tap('#harmonyBtn'); await m.waitForTimeout(700); await m.screenshot({ path: SHOTS + '/13-m-sheet.png' }); await m.evaluate(() => { const a = window.__garden.ctx.app; a.panels.close(); a.setTime('evening'); a.rig.go('overview'); }); await m.waitForTimeout(600); await step(m, 200); await m.screenshot({ path: SHOTS + '/14-m-evening.png' }); await ctx.close();
-  // ---- file:// ----
-  if (!remote) { const f = await browser.newPage({ viewport: { width: 1000, height: 640 } }); f.on('pageerror', (e) => errors.push('file: ' + e.message)); f.on('console', (x) => { if (x.type() === 'error') errors.push('file: ' + x.text()); }); for (const n of ['index.html', 'dist/miniJGarden-standalone.html']) { await f.goto(pathToFileURL(path.join(ROOT, n)).href + '?qa'); await ready(f); check('file:// ' + n, true); } await f.close(); }
-  // ---- Офлайн и сохранение ----
+  }
+  if (part === 'file') { const f = await browser.newPage({ viewport: { width: 1000, height: 640 } }); f.on('pageerror', (e) => errors.push('file: ' + e.message)); f.on('console', (x) => { if (x.type() === 'error') errors.push('file: ' + x.text()); }); for (const n of ['index.html', 'dist/miniJGarden-standalone.html']) { await f.goto(pathToFileURL(path.join(ROOT, n)).href + '?qa'); await ready(f); check('file:// ' + n, true); } await f.close(); }
+  if (part === 'pwa') {
   const oc = await browser.newContext({ viewport: { width: 900, height: 600 } }), o = await oc.newPage(); watch(o, 'pwa'); await o.goto(base + '?sw'); await ready(o); await o.evaluate(() => navigator.serviceWorker.ready); await o.click('#enter'); await o.evaluate(async () => { const s = window.__garden.ctx.parts.sand; s.ops.add({ kind: 'tall', x: -2, z: 3 }); await s.save(); }); online = false; await oc.setOffline(true); await o.reload(); await ready(o); check('PWA открывается без сети', true); check('сад сохранился', (await state(o)).stones.length === 1); await oc.close();
+  }
 } catch (e) { check('сценарий прерван', false, e.message.slice(0, 600)); }
-finally { await browser.close(); server.close(); await rm(LOCK, { recursive: true, force: true }); }
+finally { await browser.close(); server.close(); }
 check('нет ошибок в консоли и внешних запросов', errors.length === 0, [...new Set(errors)].slice(0, 8));
-await writeFile(path.join(ROOT, 'qa/report.json'), JSON.stringify({ base, rows, errors }, null, 2)); const bad = rows.filter((r) => !r.ok).length; console.log(`\nИтог: ${rows.length - bad}/${rows.length}`); process.exit(bad ? 1 : 0);
+await writeFile(path.join(ROOT, `qa/report-${part}.json`), JSON.stringify({ base, rows, errors }, null, 2)); const bad = rows.filter((r) => !r.ok).length; console.log(`\nИтог: ${rows.length - bad}/${rows.length}`); process.exit(bad ? 1 : 0);

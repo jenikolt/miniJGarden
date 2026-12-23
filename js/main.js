@@ -58,7 +58,7 @@ async function boot() {
   await add('life', createLife, 0.85, 'Выпускаем карпов');
   await add('audio', createAudio, 0.92, 'Слушаем воду');
   await add('game', createGame, 0.95, 'Вспоминаем правила');
-  app.start?.();
+  await app.start?.(); // сохранённый сад должен быть на месте до «Готово»
 
   // ---- размер и адаптивное разрешение ----
   let dpr = Math.min(devicePixelRatio || 1, mobile ? 1.75 : 2), scale = 1;

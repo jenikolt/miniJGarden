@@ -35,7 +35,7 @@ export function createEnv(bus) {
     const h = env.hour;
     env.night = Math.max(smoothstep(17.9, 20.3, h), 1 - smoothstep(4.6, 6.8, h));
     env.dusk = Math.max(0, 1 - Math.abs(h - 18.4) / 1.9, 1 - Math.abs(h - 6.2) / 1.6);
-    env.lantern = Math.max(smoothstep(17.6, 18.6, h), 1 - smoothstep(5.4, 6.4, h));
+    env.lantern = Math.max(smoothstep(17.3, 18.25, h), 1 - smoothstep(5.4, 6.4, h));
     const lit = env.lantern > 0.3;
     if (lit !== wasLit) { wasLit = lit; bus.emit(lit ? 'lanterns:on' : 'lanterns:off'); }
 

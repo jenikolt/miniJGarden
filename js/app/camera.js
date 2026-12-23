@@ -27,7 +27,7 @@ export function createCameraRig(ctx) {
   const wrapYaw = () => { goal.yaw = cur.yaw + (((goal.yaw - cur.yaw + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; };
   function limits() { goal.pitch = clamp(goal.pitch, 3 * D, 86 * D); goal.dist = clamp(goal.dist, 1.6, portrait ? 52 : 36); goal.x = clamp(goal.x, -11, 11); goal.z = clamp(goal.z, -8, 8); goal.y = clamp(goal.y, -0.2, 3); }
   const rig = {
-    get view() { return view; }, get portrait() { return portrait; },
+    get view() { return view; }, get distance() { return cur.dist; }, get portrait() { return portrait; },
     go(name, instant) { view = name; Object.assign(goal, preset(name)); wrapYaw(); speed = 2.4; if (instant) Object.assign(cur, goal); },
     /** Наезд на точку сада, сохраняя направление взгляда. */
     focus(x, y, z, dist) { view = 'free'; Object.assign(goal, { x, y, z, dist }); speed = 2.6; },
