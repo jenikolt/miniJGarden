@@ -72,7 +72,8 @@ export function createHud(ctx, app) {
     update(dt) {
       if (hintT > 0 && (hintT -= dt) <= 0) $('hintline').classList.remove('on');
       toastT -= dt; const n = $('toast');
-      if (toastT < 0 && n.classList.contains('on')) { n.classList.remove('on'); toastT = 1.2; } else if (toastT < 0 && toasts.length) { const t = toasts.shift(); n.className = 'toast ' + t.cls; n.replaceChildren(t.title ? h('b', { text: t.title }) : '', t.text ? h('p', { text: t.text }) : ''); void n.offsetWidth; n.classList.add('on'); toastT = t.sec; }
+      if (toastT < 0 && n.classList.contains('on')) { n.classList.remove('on'); toastT = 1.2; } else if (toastT < 0 && toasts.length && hintT <= 0) { // ждём, пока погаснет строка подсказки
+        const t = toasts.shift(); n.className = 'toast ' + t.cls; n.replaceChildren(t.title ? h('b', { text: t.title }) : '', t.text ? h('p', { text: t.text }) : ''); void n.offsetWidth; n.classList.add('on'); toastT = t.sec; }
     },
   };
 }

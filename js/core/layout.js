@@ -42,7 +42,7 @@ export const PLACES = {
   pine: { x: -9.0, z: 3.4 },          // сосна нивaки
   maple: { x: 3.0, z: -6.7 },         // красный клён на холме
   bamboo: { x0: 5.2, x1: 11.0, z: -8.0 }, // роща у заднего забора
-  catBed: { x: -4.0, z: -2.9 },       // подушка кота на веранде
+  catBed: { x: -3.35, z: -2.9 },       // подушка кота на веранде
 };
 
 const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
