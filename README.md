@@ -26,17 +26,17 @@ Three.js, без сервера и внешних запросов. Устана
 
 ## Запуск из исходников
 ```
-npm install
-npm run build     # бандл, sw.js, qa/site (публикуемый набор), dist/miniJGarden-standalone.html
+pnpm install
+pnpm run build     # бандл, sw.js, qa/site (публикуемый набор), dist/miniJGarden-standalone.html
 ```
-После сборки `index.html` открывается двойным щелчком. `npm start` — локальный сервер.
+После сборки `index.html` открывается двойным щелчком. `pnpm start` — локальный сервер.
 
 | Команда | Зачем |
 |---|---|
-| `npm run qa` | приёмка настоящими событиями: мышь, касания, file://, офлайн, CPU. Нужен Chrome |
+| `pnpm run qa` | приёмка настоящими событиями: мышь, касания, file://, офлайн, CPU. Нужен Chrome |
 | `node tools/test-game.mjs` | правила сада, без браузера |
-| `npm run check` | каждый JS-файл ≤ 800 строк и ≤ 30k токенов |
-| `npm run shot -- --hour=19` | один щадящий кадр без цикла рендера |
+| `pnpm run check` | каждый JS-файл ≤ 800 строк и ≤ 30k токенов |
+| `pnpm run shot --hour=19` | один щадящий кадр без цикла рендера |
 
 ## Устройство
 ```
