@@ -6,10 +6,11 @@ import { tint, isMesh } from './kit.ts';
 import rocks from '../../assets/models/rocks.glb';
 import props from '../../assets/models/props.glb';
 import trees from '../../assets/models/trees.glb';
+import tea from '../../assets/models/tea.glb';
 
 export async function loadModels(mats: Mats): Promise<Models> {
   const table = new Map<string, THREE.Object3D>(), loader = new GLTFLoader();
-  for (const [file, bytes] of Object.entries({ rocks, props, trees })) {
+  for (const [file, bytes] of Object.entries({ rocks, props, trees, tea })) {
     if (!bytes || bytes.length < 32) continue; // пустая заглушка до экспорта
     try {
       const buf = bytes.slice().buffer;
