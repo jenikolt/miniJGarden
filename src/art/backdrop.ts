@@ -65,10 +65,12 @@ vec3 crown(vec2 p, out float h){ // круглые кроны сверху: бл
 }
 vec3 wood(vec3 d, float s){ // осенний лес под садом, в низинах — туман
   float t = (cameraPosition.y - (${f1(WOOD_Y)})) / max(-d.y, 0.004); vec2 p = cameraPosition.xz + d.xz * t; float h; vec3 a = crown(p * 0.46, h);
-  vec3 c = a * (uMist * 1.2 + uSun * 0.9); float n = billow(p * 0.8 + 31.0), fog = smoothstep(0.47, 0.80, n + 0.10 * (1.0 - h));
+  vec3 c = a * (uMist * 1.2 + uSun * 0.9); float n = billow(p * 0.8), // полюс развёртки спрятан под плитой
+     fog = smoothstep(0.47, 0.80, n + 0.10 * (1.0 - h));
   // дальше кроны сливаются в сжатые поля, чтобы за оградой не белела пустота
   vec3 field = vec3(0.36, 0.23, 0.095) * (0.72 + 0.5 * N(vec2(p.x * 0.012, length(p) * 0.16)).r) * (uMist * 1.1 + uSun * 0.35);
-  c = mix(c, field, smoothstep(26.0, 62.0, t)); c = mix(c, mix(uShade, uMist, 0.3 + 0.6 * smoothstep(0.2, 0.8, n)), fog * 0.72); c *= 1.0 - 0.42 * plateShade(p, 0.35);
+  c = mix(c, field, smoothstep(110.0, 330.0, t / max(-d.y, 0.004))); // по наклону взгляда: сверху кроны видны и издалека
+  c = mix(c, mix(uShade, uMist, 0.3 + 0.6 * smoothstep(0.2, 0.8, n)), fog * 0.72); c *= 1.0 - 0.42 * plateShade(p, 0.35);
   return mix(c, sky(vec3(d.x, 0.0, d.z), s), 0.8 - 0.8 * exp(-max(t - 40.0, 0.0) * 0.007));
 }
 void main(){

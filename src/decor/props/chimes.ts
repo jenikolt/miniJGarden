@@ -48,9 +48,11 @@ export function createChimes(ctx: Ctx, batch: Batch) {
   // язычок, нить и тандзаку
   const paper = new THREE.PlaneGeometry(0.05, 0.19, 1, 6).translate(0, -0.265, 0), pu = paper.attributes.uv;
   for (let i = 0; i < pu.count; i++) pu.setXY(i, pu.getX(i) / 8, 0.06 + pu.getY(i) * 0.94);
-  const tailGeo = merge([paper, constUV(cyl(0.0016, 0.0016, 0.17, 4).translate(0, -0.085, 0), 0.06, 0.02), constUV(cyl(0.013, 0.015, 0.012, 10).translate(0, -0.066, 0), 0.06, 0.02)]);
+  // Изнанка — тот же лист, повёрнутый на пол-оборота: из домика надпись не зеркальная.
+  const back = paper.clone().rotateY(Math.PI);
+  const tailGeo = merge([paper, back, constUV(cyl(0.0016, 0.0016, 0.17, 4).translate(0, -0.085, 0), 0.06, 0.02), constUV(cyl(0.013, 0.015, 0.012, 10).translate(0, -0.066, 0), 0.06, 0.02)]);
   tailGeo.setAttribute('aCell', cells(CHIMES.map((_, i) => [i / 8, 0])));
-  const tails = new THREE.InstancedMesh(tailGeo, atlasMaterial(tanzakuAtlas(ctx), { side: THREE.DoubleSide }, ctx.env.uniforms), CHIMES.length); tails.name = 'furin:tanzaku';
+  const tails = new THREE.InstancedMesh(tailGeo, atlasMaterial(tanzakuAtlas(ctx), { side: THREE.FrontSide }, ctx.env.uniforms), CHIMES.length); tails.name = 'furin:tanzaku';
   for (const [m] of domeMeshes) { m.frustumCulled = false; group.add(m); } tails.frustumCulled = false; group.add(tails);
   CHIMES.forEach(([x, s, d], i) => {
     batch.add(cyl(0.004, 0.004, 0.14 + d, 5), 'rope', mat4(x, Y + 0.07 - d / 2, Z));
