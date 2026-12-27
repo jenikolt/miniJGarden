@@ -36,7 +36,7 @@ try {
     const info = await page.evaluate(async ({ cam, fov, steps, ev, first, view, look, land, ui }) => {
       const G = window.__garden, ctx = G.ctx; let result;
       if (cam) { ctx.freeCamera = true; const c = cam.split(',').map(Number); ctx.camera.position.set(c[0], c[1], c[2]); ctx.camera.lookAt(c[3], c[4], c[5]); }
-      if (first) { document.getElementById('boot')?.remove(); if (!ui) document.getElementById('ui').style.display = 'none'; }
+      if (first) { document.getElementById('boot')?.remove(); { const u = document.getElementById('ui').style; if (ui) { u.transition = 'none'; u.opacity = 1; } else u.display = 'none'; } }
       if (first && land) ctx.parts.sky.setLandscape(land, true);
       if (first && view) { ctx.app.rig.go(view, true); if (look) ctx.app.rig.face(...look.split(',').map(Number)); }
       if (fov) { ctx.camera.fov = +fov; ctx.camera.updateProjectionMatrix(); }

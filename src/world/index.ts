@@ -8,6 +8,7 @@ import { buildTerrain } from './terrain.ts';
 import { buildRoof } from './roof.ts';
 import { buildHouse } from './house.ts';
 import { buildInterior } from './interior.ts';
+import { buildShoji } from './shoji.ts';
 import { buildFence } from './fence.ts';
 import { buildBridge, bridgeY } from './bridge.ts';
 import { buildWater, bedMaterial } from './water.ts';
@@ -19,9 +20,9 @@ export function createWorld(ctx: Ctx) {
   const water = buildWater(ctx);
   const { ground, bottom } = buildTerrain(ctx, b, bedMaterial(ctx, water.day));
   buildRoof(b, tiles); buildHouse(b); buildFence(ctx, b, group); buildBridge(b);
-  const interior = buildInterior(ctx), stones = buildShore(ctx, group);
+  const interior = buildInterior(ctx), shoji = buildShoji(ctx), roofTiles = tiles.build({ name: 'tiles', cast: false }), stones = buildShore(ctx, group);
   // черепица тень не отбрасывает: это делает подшивка той же формы (втрое дешевле)
-  group.add(ground, bottom, water.mesh, statics.build({ name: 'world' }), tiles.build({ name: 'tiles', cast: false }), interior.group);
+  group.add(ground, bottom, water.mesh, statics.build({ name: 'world' }), roofTiles, interior.group, shoji.group);
 
   const splash = (e: PointXZ & { power?: number }) => water.ripple(e.x, e.z, e.power ?? 0.5);
   ctx.bus.on('koi:splash', splash); ctx.bus.on('frog:plop', splash);
@@ -29,9 +30,12 @@ export function createWorld(ctx: Ctx) {
 
   return {
     group, groundMesh: ground, waterMesh: water.mesh, waterY: POND.waterY,
-    setShoji(_open: boolean, _instant?: boolean) { /* створки — архитектор */ },
+    setShoji: shoji.set,
     ripple: water.ripple, setLamps: water.setLamps, bridgeY, shoreStones: stones,
     eaveBeam: { ...HOUSE.eave, thickness: 0.05 },
-    update(dt: number, t: number) { water.update(dt, t); interior.update(dt, t); },
+    update(dt: number, t: number) {
+      water.update(dt, t); shoji.update(dt);
+      roofTiles.visible = ctx.app?.rig?.place !== 'tea'; // из комнаты черепицы не видно
+    },
   };
 }

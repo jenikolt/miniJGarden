@@ -8,12 +8,10 @@ import { roughStone, type Builder } from './util.ts';
 
 const { x0, x1, z0, z1, floorY: FY } = HOUSE, EN = HOUSE.engawa;
 const FRAME = 0xb8a593, BEAM = 0xc6b19c, KOSHI = 0xa08c7a, KAMOI = 2.3, TOP = 3.05;
-export const BAYS = [x0, x0 + 2.15, x0 + 4.3, x0 + 6.45, x1];
-export const ROOM = { x0: BAYS[1], x1: BAYS[3], z0: -7.15, z1, ceil: 2.72 };
-export const OPENING = { x0: BAYS[2] - 0.02, x1: BAYS[2] + 0.88 };
+const BAYS = [x0, x0 + 2.15, x0 + 4.3, x0 + 6.45, x1];
 
 /** Створка сёдзи: рамка, нижняя филёнка, решётка кумико снаружи, бумага позади неё. */
-export function shoji(b: Builder, cx: number, z: number, w: number, y0: number, h: number, out = 1) {
+function shoji(b: Builder, cx: number, z: number, w: number, y0: number, h: number, out = 1) {
   const S = 0.034, T = 0.03, K = 0.3, l = cx - w / 2, r = cx + w / 2, z2 = z + (out * T) / 2, z1b = z - (out * T) / 2;
   b.span('woodDark', l, l + S, y0, y0 + h, z1b, z2, 0xd8bfa4); b.span('woodDark', r - S, r, y0, y0 + h, z1b, z2, 0xd8bfa4);
   for (const [a, c] of [[0, 0.05], [K, K + 0.035], [h - 0.045, h]]) b.span('woodDark', l + S, r - S, y0 + a, y0 + c, z1b, z2, 0xd8bfa4);
@@ -79,8 +77,7 @@ function facade(b: Builder) {
     for (let i = 0; i <= 14; i++) { const x = a + 0.3 + ((e - a - 0.6) * i) / 14; b.span('woodDark', x - 0.007, x + 0.007, 2.5, 2.8, z + 0.03, z + 0.052, 0xd2b89c); }
     for (const y of [2.485, 2.8]) b.span('woodDark', a + 0.28, e - 0.28, y, y + 0.022, z + 0.026, z + 0.06, 0xc8b19a);
   }
-  const H = KAMOI - 0.515, W = (BAYS[3] - BAYS[1]) / 4 + 0.02, c = (i: number) => BAYS[1] + ((BAYS[3] - BAYS[1]) * (i + 0.5)) / 4, zo = z + 0.026, zi = z - 0.018;
-  shoji(b, c(0) + 0.03, zi, W, 0.515, H); shoji(b, c(1) - 0.01, zo, W, 0.515, H); shoji(b, c(2) + 0.88, zo, W, 0.515, H); shoji(b, c(3) - 0.03, zi, W, 0.515, H);
+  const H = KAMOI - 0.515, zo = z + 0.026, zi = z - 0.018; // створки комнаты подвижны: world/shoji.ts
   const W2 = (BAYS[4] - BAYS[3]) / 2; shoji(b, BAYS[3] + W2 / 2 + 0.03, zi, W2, 0.515, H); shoji(b, BAYS[4] - W2 / 2 - 0.03, zo, W2, 0.515, H);
 }
 
