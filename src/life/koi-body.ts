@@ -1,115 +1,102 @@
-// life/koi-body.ts — тело карпа: лофт по профилю, плавники, атлас окрасов на canvas, изгиб волной в вершинном шейдере.
+// life/koi-body.ts — отрисовка стаи: тело (непрозрачное), плавники (просвечивают) и тени на дне; изгиб хребта сохраняет длину и толщину.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { Vec3 } from '../core/types.ts';
-import { sheet } from './sculpt.ts';
-import { rng, lerp, smoothstep } from '../core/kit.ts';
+import type { Ctx } from '../core/types.ts';
+import { POND } from '../core/layout.ts';
+import { CAUSTIC } from '../world/water.ts';
+import { bakeSkin, COATS, KINDS } from './koi-skin.ts';
+import { bodyGeometry, finGeometry } from './koi-shape.ts';
 
-// s (0 нос … 1 корень хвоста): полуширина, верх, низ — для рыбы длиной 1
-const PROF = [[0, 0.012, 0.01, 0.012], [0.012, 0.026, 0.02, 0.022], [0.035, 0.04, 0.033, 0.034], [0.075, 0.056, 0.05, 0.049], [0.13, 0.071, 0.069, 0.066], [0.19, 0.082, 0.086, 0.08], [0.26, 0.089, 0.1, 0.09], [0.35, 0.092, 0.108, 0.095], [0.45, 0.088, 0.106, 0.093], [0.56, 0.077, 0.094, 0.083], [0.67, 0.061, 0.075, 0.066], [0.78, 0.043, 0.056, 0.049], [0.88, 0.028, 0.042, 0.037], [0.96, 0.019, 0.037, 0.034], [1.0, 0.011, 0.037, 0.035]];
-const at = (s: number, k: number) => { let i = 0; while (i < PROF.length - 2 && PROF[i + 1][0] < s) i++; const a = PROF[i], b = PROF[i + 1]; return lerp(a[k], b[k], Math.min(1, Math.max(0, (s - a[0]) / (b[0] - a[0])))); };
-const COLS = 2, ROWS = 5, TW = 512, TH = 256, BODY = 0.75; // ячейка атласа: 3/4 — тело, 1/4 — плавники (слева веер, справа хвост)
-
-/** Метка вершины: s, тип, вес, сторона и корень плавника. */
-type Mark = [s: number, type: number, weight: number, side: number, root?: Vec3];
-/** Атрибуты: aK = (s, тип, вес, сторона) ; aO = корень плавника. Типы: 0 тело, 1 грудной, 2 хвост, 3 спинной/анальный, 4 рот, 5 брюшной */
-function geometry() {
-  const SEG = 14, parts: THREE.BufferGeometry[] = [];
-  const mark = (g: THREE.BufferGeometry, fn: (x: number, y: number, z: number, i: number) => Mark) => { const p = g.attributes.position, k = new Float32Array(p.count * 4), o = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { const r = fn(p.getX(i), p.getY(i), p.getZ(i), i); k.set(r.slice(0, 4) as number[], i * 4); o.set(r[4] || [0, 0, 0], i * 3); } g.setAttribute('aK', new THREE.BufferAttribute(k, 4)); g.setAttribute('aO', new THREE.BufferAttribute(o, 3)); parts.push(g); return g; };
-  // тело: рот внутрь, затем кольца профиля
-  const rings = [[0.05, 0.006, 0.005, 0.005, 1], [0.012, 0.0105, 0.0085, 0.0095, 1], [0.0, 0.012, 0.01, 0.0115, 1], ...PROF.slice(1)], P: number[] = [], U: number[] = [], I: number[] = [], M: number[] = [];
-  rings.forEach(([s, w, t, b, mouth]) => { for (let i = 0; i <= SEG; i++) { const a = (i / SEG) * Math.PI * 2 - Math.PI, c = Math.cos(a), sn = Math.sin(a), e = 0.88; P.push(Math.sign(sn) * Math.pow(Math.abs(sn), e) * w, (c > 0 ? c * t : c * b) - (s < 0.12 ? (0.12 - s) * 0.1 : 0), 0.5 - s); U.push(Math.max(0.004, s), (i / SEG) * BODY); M.push(mouth ? 1 : 0); } });
-  for (let r = 0; r < rings.length - 1; r++) for (let i = 0; i < SEG; i++) { const a = r * (SEG + 1) + i, b = a + SEG + 1; I.push(a, b, a + 1, a + 1, b, b + 1); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals();
-  { const N = g.attributes.normal; for (let r = 0; r < rings.length; r++) { const a = r * (SEG + 1), b = a + SEG, y = -1; const x = (N.getX(a) + N.getX(b)) / 2, z = (N.getZ(a) + N.getZ(b)) / 2; N.setXYZ(a, x, y, z); N.setXYZ(b, x, y, z); } }
-  mark(g, (x, y, z, i) => [0.5 - z, M[i] ? 4 : 0, i < SEG + 1 ? 1 : 0, 0]);
-  const finUV = (g: THREE.BufferGeometry, tail?: boolean) => { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, (tail ? 0.52 : 0.02) + uv.getX(i) * (tail ? 0.42 : 0.46), BODY + 0.02 + uv.getY(i) * 0.2); return g; };
-  for (const s of [1, -1]) { // грудные веера: u — поперёк веера, v — от корня к краю
-    const root: Vec3 = [s * 0.074, -0.035, 0.5 - 0.205];
-    mark(finUV(sheet((u: number, v: number) => { const a = lerp(0.12, 1.5, u), R = 0.158 * (0.72 + 0.34 * Math.sin(Math.PI * (0.18 + 0.72 * u))) * v; const w = 0.014 * (1 - v) * (u - 0.5); return [root[0] + s * Math.cos(a) * R, root[1] - 0.012 * v * v - 0.004 * Math.sin(u * 9) * v, root[2] - Math.sin(a) * R + w]; }, 8, 4)), (x, y, z) => [0.205, 1, Math.min(1, Math.hypot(x - root[0], z - root[2]) / 0.15), s, root]);
-    const r2: Vec3 = [s * 0.045, -0.075, 0.5 - 0.47]; // брюшные
-    mark(finUV(sheet((u: number, v: number) => { const a = lerp(0.5, 1.45, u), R = 0.085 * (0.75 + 0.25 * Math.sin(Math.PI * u)) * v; return [r2[0] + s * Math.cos(a) * R, r2[1] - 0.02 * v, r2[2] - Math.sin(a) * R]; }, 5, 2)), (x, y, z) => [0.5 - z, 5, Math.min(1, Math.hypot(x - r2[0], z - r2[2]) / 0.085), s, r2]);
-  }
-  // хвост: вилка; лопасти слегка расходятся в стороны — сверху виден веер
-  mark(finUV(sheet((u: number, v: number) => { const e = u * 2 - 1, ae = Math.abs(e), L = 0.31 * (0.5 + 0.5 * Math.pow(ae, 1.15)) * (1 - 0.12 * smoothstep(0.85, 1, ae)); const y = e * lerp(0.033, 0.135, Math.pow(v, 0.8)); return [e * 0.075 * v * v, y + 0.004, 0.5 - 0.985 - L * v]; }, 12, 5), true), (x, y, z) => [0.5 - z, 2, Math.min(1, (0.5 - z - 0.985) / 0.25), Math.sign(y)]);
-  // спинной: высокий передний луч, длинное основание
-  mark(finUV(sheet((u: number, v: number) => { const s = lerp(0.33, 0.7, u), h = 0.085 * Math.pow(1 - u, 0.55) * smoothstep(0, 0.07, u + 0.03) + 0.018; return [0.012 * Math.sin(u * 5) * v, at(s, 2) - 0.006 + h * v, 0.5 - s - 0.055 * v]; }, 12, 2), true), (x, y, z) => [0.5 - z, 3, Math.max(0, Math.min(1, (y - 0.07) / 0.09)), 1]);
-  mark(finUV(sheet((u: number, v: number) => { const s = lerp(0.74, 0.83, u); return [0, -at(s, 3) + 0.006 - 0.062 * (1 - 0.5 * u) * v, 0.5 - s - 0.045 * v]; }, 4, 2)), (x, y, z) => [0.5 - z, 3, 0.5, -1]);
-  for (const s of [1, -1]) { // глаза и усики
-    const e = new THREE.SphereGeometry(0.0125, 8, 6); e.translate(s * 0.047, 0.012, 0.5 - 0.078); const uv = e.attributes.uv, p = e.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, Math.abs(p.getX(i)) > 0.0555 ? 0.985 : 0.965, 0.985); mark(e, () => [0.078, 0, 0, 0]);
-    const b = sheet((u: number, v: number) => [s * (0.018 + 0.022 * v) + (u - 0.5) * 0.005 * (1 - v), -0.018 - 0.022 * v * v, 0.5 - 0.022 - 0.012 * v + (u - 0.5) * 0.004], 1, 3); const u2 = b.attributes.uv; for (let i = 0; i < u2.count; i++) u2.setXY(i, 0.03, 0.36); mark(b, () => [0.03, 0, 0, 0]);
-  }
-  return mergeGeometries(parts.map((p) => { for (const a of Object.keys(p.attributes)) if (!['position', 'normal', 'uv', 'aK', 'aO'].includes(a)) p.deleteAttribute(a); return p; }));
-}
-
-// ---------- окрасы ----------
-const PAL = { white: '#f1e9da', red: '#c9401f', deep: '#a82c16', black: '#1d1a1c', gold: '#d99a2e', blue: '#6f8393', orange: '#dd6f22', plat: '#dcd8c8' };
-export const KINDS = ['kohaku', 'showa', 'ogon', 'asagi', 'tancho', 'sanke', 'kohaku2', 'chagoi', 'yamabuki'];
-function atlas() {
-  const cv = document.createElement('canvas'); cv.width = TW * COLS; cv.height = TH * ROWS; const c = cv.getContext('2d')!, R = rng(77);
-  const BH = TH * BODY, mid = BH / 2;
-  KINDS.forEach((k, idx) => {
-    c.save(); c.translate((idx % COLS) * TW, Math.floor(idx / COLS) * TH); c.beginPath(); c.rect(0, 0, TW, TH); c.clip();
-    const base = { ogon: '#dba63c', yamabuki: '#e5c069', asagi: PAL.blue, showa: PAL.white, chagoi: '#9a6a3c' }[k] || PAL.white;
-    c.fillStyle = base; c.fillRect(0, 0, TW, TH);
-    // пятно с рваным чешуйчатым краем
-    const patch = (col: string | CanvasGradient | CanvasPattern, s: number, side: number, rs: number, ra: number, n = 26) => { c.fillStyle = col; const x0 = s * TW, y0 = mid + side * BH; c.beginPath(); const j = [...Array(n)].map(() => 0.8 + R() * 0.38); for (let i = 0; i <= n; i++) { const a = (i / n) * Math.PI * 2, q = j[i % n]; c.lineTo(x0 + Math.cos(a) * rs * TW * q, y0 + Math.sin(a) * ra * BH * q); } c.fill(); for (let i = 0; i < 46; i++) { const a = R() * 6.28, q = 0.88 + R() * 0.2; c.beginPath(); c.ellipse(x0 + Math.cos(a) * rs * TW * q, y0 + Math.sin(a) * ra * BH * q, 5, 5.5, 0, 0, 7); c.fill(); } };
-    if (k === 'kohaku') { patch(PAL.red, 0.1, 0.0, 0.052, 0.17); patch(PAL.red, 0.36, 0.03, 0.12, 0.24); patch(PAL.red, 0.66, -0.05, 0.09, 0.22); patch(PAL.red, 0.88, 0.02, 0.035, 0.24); }
-    if (k === 'kohaku2') { patch(PAL.orange, 0.2, 0.05, 0.15, 0.2); patch(PAL.orange, 0.52, -0.07, 0.11, 0.2); patch(PAL.orange, 0.8, 0.04, 0.06, 0.22); }
-    if (k === 'tancho') patch(PAL.red, 0.12, 0, 0.042, 0.125, 40);
-    if (k === 'sanke') { patch(PAL.red, 0.28, -0.05, 0.15, 0.22); patch(PAL.red, 0.7, 0.06, 0.12, 0.2); for (const [s, d, r] of [[0.33, 0.12, 0.03], [0.46, -0.1, 0.035], [0.58, 0.06, 0.026], [0.74, -0.08, 0.03]]) patch(PAL.black, s, d, r, r * 2.6, 14); }
-    if (k === 'showa') { patch(PAL.red, 0.14, -0.05, 0.08, 0.2); patch(PAL.red, 0.45, 0.06, 0.13, 0.24); patch(PAL.red, 0.8, -0.04, 0.07, 0.2); for (const [s, d, r, a] of [[0.07, 0.12, 0.05, 0.12], [0.27, -0.16, 0.075, 0.26], [0.33, 0.22, 0.05, 0.2], [0.6, -0.08, 0.055, 0.3], [0.72, 0.18, 0.05, 0.18], [0.92, 0, 0.045, 0.3]]) patch(PAL.black, s, d, r, a, 18); }
-    if (k === 'asagi') { const g = c.createLinearGradient(0, 0, 0, BH); g.addColorStop(0, PAL.white); g.addColorStop(0.17, '#c4552a'); g.addColorStop(0.27, '#b9634a'); g.addColorStop(0.36, PAL.blue); g.addColorStop(0.64, PAL.blue); g.addColorStop(0.73, '#b9634a'); g.addColorStop(0.83, '#c4552a'); g.addColorStop(1, PAL.white); c.fillStyle = g; c.fillRect(0, 0, TW, BH); c.fillStyle = 'rgba(214,218,214,.85)'; c.fillRect(0, mid - 42, TW * 0.16, 84); }
-    // чешуя: сетка дуг, у асаги контрастная, у огонов блестящая
-    const strong = k === 'asagi' ? 0.5 : k === 'ogon' || k === 'yamabuki' || k === 'chagoi' ? 0.26 : 0.1, sx = 13, sy = 12;
-    for (let i = 0; i < 34; i++) for (let j = -7; j <= 7; j++) { const x = TW * 0.185 + i * sx, y = mid + j * sy + (i % 2 ? sy / 2 : 0); if (x > TW * 0.97) continue; const f = strong * smoothstep(TW * 0.18, TW * 0.24, x); c.strokeStyle = k === 'asagi' ? `rgba(24,40,56,${f})` : `rgba(60,34,20,${f})`; c.lineWidth = 1.5; c.beginPath(); c.arc(x - 5, y, 8, -1.05, 1.05); c.stroke(); c.strokeStyle = `rgba(255,250,235,${f * 0.8})`; c.beginPath(); c.arc(x - 7.5, y, 8, -0.8, 0.8); c.stroke(); }
-    const sh = c.createLinearGradient(0, 0, 0, BH); sh.addColorStop(0, 'rgba(250,244,230,.55)'); sh.addColorStop(0.25, 'rgba(250,244,230,0)'); sh.addColorStop(0.5, 'rgba(40,24,16,.12)'); sh.addColorStop(0.75, 'rgba(250,244,230,0)'); sh.addColorStop(1, 'rgba(250,244,230,.55)'); c.fillStyle = sh; c.fillRect(0, 0, TW, BH);
-    // жаберные крышки, ноздри, рот
-    for (const q of [-1, 1]) { c.strokeStyle = 'rgba(70,34,24,.42)'; c.lineWidth = 2.4; c.beginPath(); c.ellipse(TW * 0.13, mid + q * BH * 0.27, TW * 0.05, BH * 0.15, 0, -1.25, 1.25); c.stroke(); c.fillStyle = 'rgba(40,20,16,.6)'; c.beginPath(); c.arc(TW * 0.04, mid + q * 14, 2.4, 0, 7); c.fill(); }
-    c.fillStyle = '#5a2a22'; c.fillRect(0, 0, 4, BH);
-    // плавники: лучи с убывающей к краю плотностью
-    const fc = { ogon: '#e4b95a', yamabuki: '#eed28c', asagi: '#d79a7c', chagoi: '#b98a58', showa: '#e8dccb' }[k] || PAL.white;
-    const y0 = BH, fh = TH - BH, d = c.createImageData(TW, fh), col = new THREE.Color(fc), root = new THREE.Color({ showa: '#2a2526', asagi: '#c06038', kohaku2: '#e0a070' }[k] || fc), t = new THREE.Color(); col.convertLinearToSRGB(); root.convertLinearToSRGB();
-    for (let y = 0; y < fh; y++) for (let x = 0; x < TW; x++) { const half = x < TW / 2, u = (half ? x : x - TW / 2) / (TW / 2), v = y / fh, rays = half ? 13 : 22, ray = Math.pow(Math.abs(Math.cos(u * Math.PI * rays + Math.sin(v * 3 + u * 5) * 0.25)), 3); t.copy(root).lerp(col, smoothstep(0.12, 0.6, v)); const i = (y * TW + x) * 4; d.data[i] = t.r * 255; d.data[i + 1] = t.g * 255; d.data[i + 2] = t.b * 255; d.data[i + 3] = 255 * (0.34 + 0.4 * ray + 0.4 * (1 - v) * (1 - v)) * smoothstep(1.02, 0.9, v + 0.05 * (1 - ray)) ; }
-    c.putImageData(d, (idx % COLS) * TW, Math.floor(idx / COLS) * TH + y0);
-    c.fillStyle = '#0b0a0c'; c.fillRect(TW - 14, TH - 8, 14, 8); c.fillStyle = '#a8843c'; c.fillRect(TW - 24, TH - 8, 10, 8);
-    c.restore();
-  });
-  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; tex.flipY = false; return tex;
-}
-
-const VERT = /* glsl */ `
-attribute vec4 aK; attribute vec3 aO; attribute vec4 iA; attribute vec4 iB; varying float vFin;
-// iA: фаза, амплитуда, изгиб, номер окраса; iB: рот, прижатие плавников, фаза плавников, крен хвоста
-vec3 rotY(vec3 p, float a){ float c=cos(a), s=sin(a); return vec3(c*p.x+s*p.z, p.y, c*p.z-s*p.x); }
+// iA: фаза волны, размах, изгиб поворота, окрас; iB: рот, прижатие плавников, фаза гребка, поворот (−1…1, + к левому боку рыбы)
+const SPINE = /* glsl */ `
+attribute vec4 iA; attribute vec4 iB; uniform float uTime;
+float phi(float s){ float x = max(s - .12, 0.); return iA.y * (.13 * (1. - x) + 1.12 * pow(x, 1.35)) * sin(iA.x - s * 5.1)  + iA.z * (s - .24) * smoothstep(1.7, .9, s); }
+// хребет — кривая с заданным углом касательной: сколько ни гни, рыба не растягивается и не сплющивается
+vec2 spine(float s, out float f){ vec2 c = vec2(0., .26); float d = (s - .24) / 8.; for (int i = 0; i < 8; i++) { float q = phi(.24 + (float(i) + .5) * d); c += d * vec2(sin(q), -cos(q)); } f = phi(s); return c; }`;
+const VERT = SPINE + /* glsl */ `
+attribute vec4 aK; attribute vec3 aO; varying vec4 vF; varying float vKind; varying vec2 vS; varying vec3 vTan; varying vec3 vW;
+vec3 rotY(vec3 p, float a){ float c = cos(a), s = sin(a); return vec3(c*p.x + s*p.z, p.y, c*p.z - s*p.x); }
+vec3 koiT;
 void koi(inout vec3 p, inout vec3 n){
-  float s=aK.x, ty=aK.y, w=aK.z, sd=aK.w; vFin=step(.5,ty)*step(ty,3.5)+step(4.5,ty);
-  if(ty>3.5&&ty<4.5){ float o=.35+1.75*iB.x; p.xy=vec2(p.x*o, (p.y+.012)*o*1.1-.012-.006*iB.x); p.z+=.012*iB.x*(1.-w); }
-  if(ty>.5&&ty<1.5){ vec3 q=p-aO; float fl=sin(iB.z+(sd>0.?0.:.5)-w*1.1); q=rotY(q, sd*(iB.y*.95+.16*fl)); q.y+=w*w*(.035*fl*(1.-iB.y*.7)-.012); p=aO+q; }
-  if(ty>4.5){ vec3 q=rotY(p-aO, sd*(iB.y*.6+.1*sin(iB.z*.8+1.))); q.y+=.012*w*sin(iB.z*.7+2.); p=aO+q; }
-  if(ty>2.5&&ty<3.5) p.x+=w*(.018*sin(iA.x-s*5.4-.9)*(1.+iA.y*4.)-iA.z*.05);
-  if(ty>1.5&&ty<2.5) p.x+=sd*w*w*.03*sin(iA.x-7.2)+w*w*.03*sin(iA.x-s*5.2-1.2+abs(p.y)*6.)*(.4+iA.y*5.);
-  // волна: у головы почти нет, к хвосту растёт; изгиб поворота копится к хвосту
-  float e=.10+s*s*.95-.12*s, de=1.9*s-.12, ph=iA.x-s*5.2, t=max(s-.22,0.);
-  float L=iA.y*e*sin(ph)+iA.z*t*t, dL=iA.y*(de*sin(ph)-5.2*e*cos(ph))+iA.z*2.*t;
-  float k=1./sqrt(1.+dL*dL); float x=p.x; vec2 lat=vec2(1.,dL)*k; p.x=L+x*lat.x; p.z=p.z+x*lat.y; 
-  n=vec3(n.x*lat.x-n.z*lat.y, n.y, n.x*lat.y+n.z*lat.x);
+  float ty = aK.y, w = aK.z, sd = aK.w, sl = .5 - p.z; vF = vec4(ty, w, sd, iB.x); vKind = iA.w; vS = uv;
+  if (ty > .5 && ty < 1.5) { // грудной: веер отгребает назад и возвращается ребром; внутренний в повороте раскрыт тормозом
+    float ph = iB.z + (sd > 0. ? 0. : 1.1), fold = clamp(iB.y - max(0., sd * iB.w) * .9 + max(0., -sd * iB.w) * .25, -.25, 1.), row = 1. - max(fold, 0.) * .85;
+    float st = sin(ph - w * 1.2), lift = cos(ph - w * .9); vec3 q = p - aO; q = rotY(q, sd * (fold * .98 + .34 * row * st)); q.y += w * w * row * .05 * lift + w * .012 * sin(ph * 2. + q.z * 30.) - .01 * w; q.x *= 1. - .1 * row * max(st, 0.); p = aO + q; sl = aK.x;
+    n = normalize(vec3(-sd * w * .25 * lift * row, 1., .35 * row * st)); }
+  if (ty > 4.5 && ty < 5.5) { vec3 q = rotY(p - aO, sd * (iB.y * .55 + .14 * sin(iB.z * .8 + 1.))); q.y += .014 * w * sin(iB.z * .7 + 2.); p = aO + q; sl = aK.x; }
+  if (ty > 2.5 && ty < 3.5) { vec3 q = p - aO; float an = sd * (.42 + .75 * clamp(iB.y, 0., 1.) + .16 * sin(iA.x * .5 - aK.x * 7.)) + iA.z * .25; float h = q.y; q.x = h * sin(an) + h * h * 2.6 * sin(iA.x - aK.x * 6. - 1.); q.y = h * cos(an); p = aO + q; n = normalize(vec3(cos(an), .8 * sin(an) + .3, 0.)); }
+  if (ty > 1.5 && ty < 2.5) { // лопасти расходятся веером и запаздывают за стеблем
+    float up = sd, a = abs(sd), lag = sin(iA.x - 6.2 - w * 1.6); p.x += up * w * (.17 + .05 * w) + w * w * (.02 + .11 * iA.y) * lag * (.6 + .4 * a) + .010 * w * sin(iA.x * .8 + sd * 5. + w * 7.); p.y *= 1. - .34 * w; n = normalize(vec3(.75, .8 * up + .25, .3 * w * lag)); }
+  if (ty > 3.5 && ty < 4.5) { float o = iB.x; p.x *= 1. + .42 * o * w; p.y = mix(p.y, (p.y + .02) * (1. + 1.35 * o) - .02 - .006 * o, w); p.z += .026 * o * w * smoothstep(.06, .0, aK.x); }
+  if (ty > 6.5) { p.x += sd * w * w * .012 * sin(uTime * 1.7 + iA.w * 3. + sd); p.y += w * .008 * sin(uTime * 1.3 + iA.w); }
+  if (ty < .5) p.x += p.x * .022 * smoothstep(.045, .0, abs(aK.x - .19)) * (.5 + .5 * sin(uTime * 2.6 + iA.w * 2.1)); // жабры дышат
+  float f, off = (.5 - p.z) - sl; vec2 c = spine(sl, f), T = vec2(sin(f), -cos(f)), L = vec2(cos(f), sin(f));
+  p.xz = c + L * p.x + T * off; n = vec3(L.x * n.x - T.x * n.z, n.y, L.y * n.x - T.y * n.z); koiT = vec3(T.x, 0., T.y);
+  p.x += .0032 * sin(uTime * 2.3 + p.z * 13. + iA.w * 4.) + .002 * sin(uTime * 3.9 - p.z * 27.); // преломление рябью
 }`;
-/** Один InstancedMesh на всех карпов. */
-export function createKoiMesh(count: number) {
-  const geo = geometry(), g = new THREE.InstancedBufferGeometry(); for (const n in geo.attributes) g.setAttribute(n, geo.attributes[n]); g.setIndex(geo.index); g.instanceCount = count;
-  const A = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4), B = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4); A.setUsage(THREE.DynamicDrawUsage); B.setUsage(THREE.DynamicDrawUsage);
-  g.setAttribute('iA', A); g.setAttribute('iB', B);
-  const mat = new THREE.MeshStandardMaterial({ map: atlas(), roughness: 0.38, metalness: 0.0, side: THREE.DoubleSide, transparent: true, alphaTest: 0.04 });
-  mat.onBeforeCompile = (s) => {
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + VERT)
-      .replace('#include <uv_vertex>', `#include <uv_vertex>\n { float k=iA.w; vMapUv=(vec2(mod(k,${COLS}.),floor(k/${COLS}.))+clamp(uv,.004,.996))/vec2(${COLS}.,${ROWS}.); }`)
-      .replace('#include <beginnormal_vertex>', 'vec3 kp=position; vec3 objectNormal=normal; koi(kp,objectNormal);')
-      .replace('#include <begin_vertex>', 'vec3 transformed=kp;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFin;')
-      .replace('#include <map_fragment>', '#include <map_fragment>\n if(vFin<.5) diffuseColor.a=1.;')
-      .replace('#include <opaque_fragment>', '{ float r=pow(1.-saturate(abs(dot(normal,normalize(vViewPosition)))),3.); outgoingLight+=r*.12*vec3(.75,.88,.9)*(reflectedLight.directDiffuse+reflectedLight.indirectDiffuse)*2.; }\n#include <opaque_fragment>');
+const FRAG = /* glsl */ `
+varying vec4 vF; varying float vKind; varying vec2 vS; varying vec3 vTan; varying vec3 vW;
+uniform highp sampler2DArray uCoat; uniform sampler2D uRelief, uFins; uniform vec4 uFin[9]; uniform vec4 uRoot[9]; uniform vec4 uTrait[9]; uniform float uTime, uDay; uniform vec3 uSkyC;
+${CAUSTIC}
+// толща воды над рыбой: красный гаснет первым; каустика ложится только сверху
+vec3 underwater(vec3 c, vec3 lit, float up){ float dep = clamp(${POND.waterY.toFixed(3)} - vW.y, 0., 1.); float k = caustic(vW.xz + vW.y * .4) * uDay * up * smoothstep(.0, .08, dep);
+  c += lit * k * 1.5; return c * exp(-dep * vec3(.85, .36, .55)) ; }`;
+
+export function createKoiMesh(ctx: Ctx, count: number) {
+  const skin = bakeSkin(ctx), dyn = (n: number) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(count * n), n); a.setUsage(THREE.DynamicDrawUsage); return a; };
+  const A = dyn(4), B = dyn(4), col = (h: number, w: number) => { const c = new THREE.Color(h); return new THREE.Vector4(c.r, c.g, c.b, w); };
+  const u = {
+    uCoat: { value: skin.coat }, uRelief: { value: skin.relief }, uFins: { value: skin.fins }, uTime: ctx.env.uniforms.uTime, uDay: { value: 1 }, uSkyC: { value: new THREE.Color(1, 1, 1) },
+    uFin: { value: KINDS.map((k) => col(COATS[k].fin, COATS[k].alpha ?? 1)) }, uRoot: { value: KINDS.map((k) => col(COATS[k].root, COATS[k].rootTo ?? 0.3)) }, uTrait: { value: KINDS.map((k) => new THREE.Vector4(COATS[k].metal ?? 0, COATS[k].stripes ?? 0, 0, 0)) },
   };
-  const mesh = new THREE.InstancedMesh(g, mat, count); mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.frustumCulled = false; mesh.renderOrder = -4; mesh.name = 'koi'; mesh.receiveShadow = true;
-  return { mesh, A, B, tris: geo.index!.count / 3 };
+  const inst = (geo: THREE.BufferGeometry) => { const g = new THREE.InstancedBufferGeometry(); for (const n in geo.attributes) g.setAttribute(n, geo.attributes[n]); g.setIndex(geo.index); g.instanceCount = count; g.setAttribute('iA', A); g.setAttribute('iB', B); return g; };
+  const vertex = (s: THREE.WebGLProgramParametersWithUniforms) => {
+    Object.assign(s.uniforms, u);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + VERT).replace('#include <beginnormal_vertex>', 'vec3 kp = position; vec3 objectNormal = normal; koi(kp, objectNormal);').replace('#include <begin_vertex>', 'vec3 transformed = kp;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\n vTan = (modelViewMatrix * vec4(mat3(instanceMatrix) * koiT, 0.)).xyz; vW = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xyz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + FRAG);
+  };
+  const skinMat = new THREE.MeshStandardMaterial({ roughness: 0.36, metalness: 0 });
+  skinMat.customProgramCacheKey = () => 'koi-body';
+  skinMat.onBeforeCompile = (s) => {
+    vertex(s);
+    s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `
+      int kind = int(floor(vKind + .5)); vec4 trait = uTrait[kind]; vec4 coat = texture(uCoat, vec3(vS, float(kind))), rel = texture2D(uRelief, vS); diffuseColor.rgb = coat.rgb * coat.rgb;
+      float eye = step(5.5, vF.x) * step(vF.x, 6.5), feeler = step(6.5, vF.x), plain = max(eye, feeler);
+      if (eye > .5) { rel = vec4(.5, .5, 0., 0.); diffuseColor.rgb = mix(mix(vec3(.10, .07, .05), trait.x > .3 ? vec3(.45, .30, .10) : vec3(.34, .24, .11), smoothstep(.70, .76, vS.x)), vec3(.004), smoothstep(.83, .86, vS.x)); }
+      if (feeler > .5) { rel = vec4(.5, .5, 0., 0.); vec3 q = texture(uCoat, vec3(.05, .68, float(kind))).rgb; diffuseColor.rgb = q * q * vec3(.62, .44, .32); }
+      if (vS.x < -.01) { rel = vec4(.5, .5, 0., 0.); diffuseColor.rgb = mix(vec3(.30, .085, .06), vec3(.03, .008, .006), smoothstep(-.1, -.9, vS.x)); }`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(.40, .30, trait.x) + .22 * rel.b + .10 * (rel.a - .5); roughnessFactor = mix(roughnessFactor, .12, eye);')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = trait.x * (1. - rel.b * .7) * (1. - plain);')
+      .replace('#include <normal_fragment_maps>', `{ vec3 T = normalize(vTan - normal * dot(vTan, normal)), Bn = cross(T, normal); vec2 d = (rel.rg - .5) * (1.5 + trait.x * .7) + (rel.a - .5) * vec2(.10, .16) * (.35 + trait.x) * step(.001, rel.a); normal = normalize(normal + T * d.x + Bn * d.y); }`)
+      .replace('#include <opaque_fragment>', `{ vec3 V = normalize(vViewPosition), up = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz); float nu = dot(normal, up), rim = pow(1. - saturate(dot(normal, V)), 3.);
+        vec3 H = normalize(V + normalize(up + vec3(.35, .0, -.1))); float wet = pow(saturate(dot(normal, H)), 60.) * .42 + pow(saturate(dot(normal, H)), 9.) * .022;
+        vec3 tintS = mix(vec3(1.), diffuseColor.rgb * 1.5, trait.x); float glint = smoothstep(.80, 1., rel.a) * pow(saturate(dot(normal, H)), 14.) * (.10 + .9 * trait.x);
+        outgoingLight += uSkyC * tintS * (wet * (1. + 1.6 * trait.x) + glint * .35 + rim * .05) * (1. - plain * .6);
+        outgoingLight = underwater(outgoingLight, reflectedLight.directDiffuse + reflectedLight.directSpecular * .5 + trait.x * reflectedLight.indirectSpecular * .6, saturate(nu * 1.3)); }
+      #include <opaque_fragment>`);
+  };
+  const finMat = new THREE.MeshStandardMaterial({ roughness: 0.42, metalness: 0, side: THREE.DoubleSide, transparent: true, depthWrite: false });
+  finMat.customProgramCacheKey = () => 'koi-fin';
+  finMat.onBeforeCompile = (s) => {
+    vertex(s);
+    s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `
+      int kind = int(floor(vKind + .5)); vec4 f = texture2D(uFins, vS), fc = uFin[kind], rc = uRoot[kind], trait = uTrait[kind]; float tail = step(1.5, vF.x) * step(vF.x, 2.5), pect = step(.5, vF.x) * step(vF.x, 1.5);
+      float to = rc.w * (pect > .5 ? 1. : .55), rootK = smoothstep(to + .16, to - .16, vS.y + (f.a - .5) * .5 - f.r * .06);
+      diffuseColor.rgb = mix(fc.rgb, rc.rgb, rootK) * (.80 + .28 * f.r); float ink = trait.y * pect * smoothstep(.35, .75, f.r) * smoothstep(.25, .6, f.a) * smoothstep(.95, .6, vS.y); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.02), ink * .85);
+      diffuseColor.a = clamp(f.g * fc.w * (.86 + .3 * rootK) + ink * .25, 0., .97);`)
+      .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + cross(normalize(vTan), normal) * (f.b - .5) * .9);')
+      .replace('#include <opaque_fragment>', `{ outgoingLight += diffuseColor.rgb * uSkyC * .10 + reflectedLight.directDiffuse * .25; // свет сквозь перепонку
+        outgoingLight = underwater(outgoingLight, reflectedLight.directDiffuse, .7); }
+      #include <opaque_fragment>`);
+  };
+  const gb = bodyGeometry(), gf = finGeometry(), body = new THREE.InstancedMesh(inst(gb), skinMat, count), fins = new THREE.InstancedMesh(inst(gf), finMat, count);
+  // тень на дне повторяет изгиб рыбы: настоящая карта теней обновляется слишком редко для движения
+  const strip = new THREE.PlaneGeometry(1, 1, 1, 16); strip.rotateX(-Math.PI / 2);
+  const shade = new THREE.InstancedMesh(inst(strip), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: { uTime: u.uTime, uDay: u.uDay },
+    vertexShader: SPINE + `varying vec2 vU; void main(){ vU = uv; float s = (1. - uv.y) * 1.5 - .1, f; vec2 c = spine(s, f); vec3 p = vec3(c.x + (uv.x - .5) * .62 * cos(f), 0., c.y + (uv.x - .5) * .62 * sin(f)); gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(p, 1.); }`,
+    fragmentShader: `varying vec2 vU; uniform float uDay; void main(){ float s = (1. - vU.y) * 1.5 - .1, x = abs(vU.x - .5) * .62; float w = .115 * smoothstep(-.03, .3, s) * smoothstep(1.25, .35, s) + .03 * smoothstep(1.38, 1.2, s) * smoothstep(.7, 1.05, s);
+      float a = smoothstep(w + .055, max(w - .055, 0.), x) * smoothstep(-.08, .05, s) * smoothstep(1.4, 1.2, s); float fin = smoothstep(.27, .08, x) * smoothstep(.17, .25, s) * smoothstep(.46, .3, s); gl_FragColor = vec4(.010, .022, .018, max(a, fin * .4) * mix(.22, .58, uDay)); }` }), count);
+  for (const [m, name, order] of [[body, 'koi', 0], [fins, 'koi:fins', -4], [shade, 'koi:shadow', -6]] as const) { m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.name = name; m.renderOrder = order; m.raycast = () => {}; }
+  body.receiveShadow = fins.receiveShadow = true; fins.instanceMatrix = body.instanceMatrix;
+  return { body, fins, shade, A, B, day: u.uDay, sky: u.uSkyC, bytes: skin.bytes, tris: ((gb.index!.count + gf.index!.count) / 3 + 32) * count };
 }

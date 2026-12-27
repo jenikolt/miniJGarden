@@ -7,6 +7,15 @@ import { patched } from './util.ts';
 
 const RINGS = 16, LAMPS = 6;
 
+/** Солнечная сетка: переливы света, собранного рябью. Одна функция для дна и для спин карпов; нужен uniform uTime. */
+export const CAUSTIC = /* glsl */ `
+float cH(vec2 p){ uvec2 q = uvec2(ivec2(p) + 4096); uint h = q.x * 1597334677u ^ q.y * 3812015801u; h = (h ^ (h >> 15u)) * 2246822519u; return float(h >> 8u) / 16777216.0; } // целочисленный: дробный рвал сетку на стыках клеток
+float cN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(cH(i), cH(i + vec2(1, 0)), f.x), mix(cH(i + vec2(0, 1)), cH(i + vec2(1, 1)), f.x), f.y); }
+vec2 cV(vec2 p, float t){ vec2 i = floor(p), f = fract(p), m = vec2(9.0); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(x, y), h = vec2(cH(i + g), cH(i + g + 37.0)); vec2 d = g + 0.5 + 0.3 * sin(t + 6.283 * h) - f; float l = dot(d, d); if (l < m.x) m = vec2(l, m.x); else if (l < m.y) m.y = l; } return sqrt(m); }
+/** Ячеистая сетка с узкими яркими нитями и узлами; нити плывут и рвутся. */
+float caustic(vec2 w){ float t = uTime * 0.55; vec2 q = w + 0.16 * vec2(cN(w * 2.3 + t * 0.35), cN(w * 2.3 - t * 0.3 + 9.0)); vec2 a = cV(q * 3.4 + vec2(t * 0.10, 0.0), t * 1.3), b = cV(q * 5.3 - vec2(0.0, t * 0.12) + 4.7, t * 1.7);
+  float A = 1.0 - smoothstep(0.0, 0.30, a.y - a.x), B = 1.0 - smoothstep(0.0, 0.26, b.y - b.x); return (A * A * 0.62 + B * B * 0.34 + A * B * 0.9) * (0.35 + 0.9 * cN(w * 0.8 - t * 0.12)); }`;
+
 /** Дно: каустика и поглощение прямо в материале, поэтому тени на дне остаются настоящими. */
 export function bedMaterial(ctx: Ctx, day: { value: number; }) {
   const m = patched(ctx.mats.get('pondBed'), 'pond', (s) => {
@@ -14,15 +23,12 @@ export function bedMaterial(ctx: Ctx, day: { value: number; }) {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBed;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBed = position;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       varying vec3 vBed; uniform float uTime; uniform float uDay;
-      float cH(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-      float cN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(cH(i), cH(i + vec2(1, 0)), f.x), mix(cH(i + vec2(0, 1)), cH(i + vec2(1, 1)), f.x), f.y); }
-      float caustic(vec2 p){ float t = uTime * 0.32; p += 0.35 * vec2(cN(p * 1.3 + t), cN(p * 1.3 - t + 9.0));
-        float a = 1.0 - abs(2.0 * cN(p * 2.7 + vec2(t, -t * 0.6)) - 1.0), b = 1.0 - abs(2.0 * cN(p * 3.4 - vec2(t * 0.8, t) + 5.0) - 1.0); return pow(max(a, b) * (0.55 + 0.45 * min(a, b)), 7.0); }`)
+      ${CAUSTIC}`)
       .replace('#include <color_fragment>', `diffuseColor.rgb = mix(diffuse * 0.4, diffuseColor.rgb, 0.45); // приглушить песчаную волну фактуры
         #include <color_fragment>
         { float dep = clamp((${POND.waterY.toFixed(3)} - vBed.y) / 0.8, 0.0, 1.0);
-          float c = caustic(vBed.xz) * smoothstep(0.02, 0.3, dep) * (1.0 - 0.45 * dep);
-          diffuseColor.rgb *= mix(vec3(1.0), vec3(0.6, 0.86, 0.8), dep) * (1.0 + 1.5 * c * uDay); }`);
+          float c = caustic(vBed.xz) * smoothstep(0.02, 0.3, dep) * (1.0 - 0.35 * dep);
+          diffuseColor.rgb *= mix(vec3(1.0), vec3(0.74, 0.92, 0.84), dep) * (1.6 + 2.1 * c * uDay); }`);
   });
   m.normalScale?.multiplyScalar(0.45); return m;
 }
@@ -93,14 +99,18 @@ void main(){
     float deck = smoothstep(0.16, 0.1, abs(by - a + 0.07)), rail = smoothstep(0.06, 0.025, abs(by - a - 0.6)) + 0.6 * smoothstep(0.045, 0.015, abs(by - a - 0.35));
     refl = mix(refl, uFence * vec3(0.75, 0.3, 0.22), clamp(deck + rail, 0.0, 1.0) * in1 * 0.6); }
   // солнце или луна
-  float sd = max(dot(R, uSunDir), 0.0); vec3 spec = uSunCol * (pow(sd, 900.0) * 9.0 + pow(sd, 60.0) * 0.12);
+  // блик рассыпан мелкой рябью на искры: сплошное пятно прятало бы рыбу
+  vec2 kp = p + 0.05 * vec2(nd(p * 6.0 + uTime * 0.4).x, nd(p * 6.0 - uTime * 0.35 + 5.0).x), ks = vec2(0.0); float ka = 0.7, kf = 38.0;
+  for (int i = 0; i < 6; i++) { vec2 kd = vec2(cos(ka), sin(ka)); ks += kd * cos(dot(kp, kd) * kf + uTime * sqrt(kf) * 0.75); ka += 2.4; kf *= 1.23; }
+  vec3 Rs = reflect(-V, normalize(N + vec3(ks.x, 0.0, ks.y) * 0.030));
+  float sd = max(dot(R, uSunDir), 0.0), ss = max(dot(Rs, uSunDir), 0.0), low = 1.0 - smoothstep(0.45, 0.85, cosv); vec3 spec = uSunCol * (pow(ss, 2600.0) * 5.0 * (1.0 - low) + pow(sd, 900.0) * 7.0 * low + pow(sd, 60.0) * mix(0.03, 0.12, low));
   // фонари: вытянутые к зрителю дорожки
   vec3 lamps = vec3(0.0);
   for (int i = 0; i < ${LAMPS}; i++) { vec4 L = uLamps[i]; if (L.w <= 0.0) continue; vec3 to = L.xyz - vP; float dist = length(to); vec3 D = to / dist;
     vec3 side = normalize(vec3(-D.z, 0.0, D.x)); vec3 e = R - D; float a = dot(e, side), b = e.y;
     lamps += vec3(1.0, 0.47, 0.13) * L.w * (exp(-(a * a / 0.0011 + b * b / 0.018)) * 1.15 + exp(-(a * a / 0.012 + b * b / 0.12)) * 0.34) / (1.0 + dist * 0.12); }
   lamps *= uLantern;
-  float dep = clamp(vD, 0.0, 1.0), aw = 0.34 * (1.0 - exp(-dep * 2.4)), edge = smoothstep(-0.005, 0.03, vD);
+  float dep = clamp(vD, 0.0, 1.0), aw = 0.34 * (1.0 - exp(-dep * 2.4)) * mix(1.0, 0.34, smoothstep(0.42, 0.82, cosv)), edge = smoothstep(-0.005, 0.03, vD);
   vec3 body = uBody * (1.0 + 1.2 * glow);
   float A = F + (1.0 - F) * aw; vec3 C = refl * F + body * (1.0 - F) * aw + spec * (0.35 + F) + lamps * (0.35 + 0.65 * F);
   A = clamp(A + max(max(lamps.r, spec.r) * 0.5, glow * 0.08), 0.0, 1.0);
