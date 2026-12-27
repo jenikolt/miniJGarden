@@ -6,13 +6,14 @@ import type { Engine, PlayOpts } from './engine.ts';
 import type { Nature } from './nature.ts';
 import type { Music } from './music.ts';
 import type { SandVoice } from './sandfx.ts';
+import type { TeaVoice } from './tea.ts';
 
-export interface FxDeps { bus: Bus; engine: Engine; nature: Nature; music: Music; sand: SandVoice; live: () => boolean }
+export interface FxDeps { bus: Bus; engine: Engine; nature: Nature; music: Music; sand: SandVoice; tea: TeaVoice; live: () => boolean }
 
 const CHIMES = [81, 86, 79, 91, 84, 93, 74, 88]; // ля5 ре6 соль5 соль6 до6 ля6 ре5 ми6
 const CHIME0 = midi(86), num = (v: unknown, d: number) => (Number.isFinite(v) ? (v as number) : d);
 
-export function bindFx({ bus, engine: e, nature, music, sand, live }: FxDeps) {
+export function bindFx({ bus, engine: e, nature, music, sand, tea, live }: FxDeps) {
   const R = e.rand, last = new Map<string, number>(), offs: (() => void)[] = [];
   // ограничитель частоты: одинаковые события не сыплются пулемётом
   const free = (key: string, gap: number) => { const n = e.now; if (n - (last.get(key) ?? -9) < gap) return false; last.set(key, n); return true; };
@@ -57,7 +58,14 @@ export function bindFx({ bus, engine: e, nature, music, sand, live }: FxDeps) {
   on('stone:bump', (d) => { const p = clamp(num(d.power, 0.5)); if (free('bump', 0.07)) e.play(flip('clack1', 'clack2'), { ...stone(d), gain: 0.06 + 0.17 * p, rate: R.range(0.8, 1.02), lp: 3000 + 5500 * p, send: 0.24, prio: 2 }); });
   on('stone:select', () => { if (free('select', 0.08)) e.play('clack2', { gain: 0.055, rate: R.range(1.3, 1.45), lp: 4200, send: 0.1 }); });
   on('bush:place', (d) => { if (free('bush', 0.1)) e.play('bush', { ...stone(d), gain: 0.2, rate: R.range(0.92, 1.1), send: 0.14, prio: 2 }); });
-  on('garden:reset', () => { if (!free('reset', 1.5)) return; e.play('reset', { gain: 0.2, send: 0.2, prio: 3 }); e.play('bowl', { bus: 'music', gain: 0.05, when: e.now + 2.3, rate: 0.75, send: 0.6, prio: 2 }); });
+  on('garden:reset', () => { if (!free('reset', 1.5)) return; e.play('reset', { gain: 0.2, send: 0.2, prio: 3 }); e.play('bowl', { gain: 0.05, when: e.now + 2.3, rate: 0.75, send: 0.6, prio: 2 }); });
+
+  // --- комната ---
+  on('tea:pour', (d) => { if (d.on) tea.pour(d); });
+  offs.push(bus.on('tea:pour', (d) => { if (d && !d.on) tea.pour(d); })); // конец струи нельзя пропустить и при выключенном звуке
+  on('tea:sip', (d) => { if (free('sip', 0.5)) tea.sip(d); });
+  on('tea:ware', (d) => { if (free('ware' + d.what + d.move, 0.12)) tea.ware(d); });
+  on('shoji:slide', (d) => { if (free('shoji', 0.3)) tea.slide(d); });
 
   // --- интерфейс: дерево и бумага ---
   on('ui:click', () => { if (free('ui', 0.05)) e.play('tick', { gain: 0.085, rate: R.range(0.95, 1.07), send: 0.05, prio: 1 }); });
@@ -70,7 +78,7 @@ export function bindFx({ bus, engine: e, nature, music, sand, live }: FxDeps) {
     if (!free('principle', 0.18)) return; const ok = d.on !== false; if (ok) step = (step + 1) % 5;
     e.play('bowl', { gain: ok ? 0.13 : 0.05, rate: midi(music.note(ok ? 5 + step : 0)) / midi(62), lp: ok ? 6000 : 1100, send: 0.5, prio: 2 });
   });
-  on('game:milestone', () => { if (free('milestone', 2)) { music.duck(7); e.play('rin', { gain: 0.17, send: 0.6, prio: 3 }); e.play('rin', { gain: 0.05, rate: 1.5, when: e.now + 1.5, send: 0.7, prio: 2 }); } });
+  on('game:milestone', () => { if (free('milestone', 2)) { if (e.level('hands')) music.duck(7); e.play('rin', { gain: 0.17, send: 0.6, prio: 3 }); e.play('rin', { gain: 0.05, rate: 1.5, when: e.now + 1.5, send: 0.7, prio: 2 }); } });
   on('game:koan', () => { if (free('koan', 2)) e.play('bowl', { gain: 0.09, rate: 0.75, lp: 2200, send: 0.6, prio: 2 }); });
   return () => offs.forEach((f) => f());
 }

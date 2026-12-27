@@ -18,8 +18,9 @@ const BUGS: [x: number, y: number, z: number, name: BugName, rate: number][] = [
 export class Nature {
   declare e: Engine; declare env: Env; declare R: Rand; declare L: Partial<Record<LoopName, Layer>>; declare acc: number;
   declare nextBird: number; declare nextDrip: number; declare nextCulm: number; declare lastBird: number; declare lastBug: number; declare nextBug: number[];
+  declare swellWind: number; declare swellWater: number;
   constructor(engine: Engine, env: Env) {
-    this.e = engine; this.env = env; this.R = engine.rand; this.L = {}; this.acc = 0;
+    this.e = engine; this.env = env; this.R = engine.rand; this.L = {}; this.acc = 0; this.swellWind = this.swellWater = -1;
     const t = engine.now, R = this.R;
     this.nextBird = t + R.range(9, 22); this.nextDrip = t + 2; this.nextCulm = t + 5; this.lastBird = -99; this.lastBug = -99;
     this.nextBug = BUGS.map((_, i) => t + 2 + i * 3.7 + R() * 3);
@@ -37,13 +38,17 @@ export class Nature {
     ];
   }
 
+  /** Ненадолго поднять слой — пример для ползунка. Ведут те же сглаженные ручки, поэтому без щелчка. */
+  swell(what: 'wind' | 'water', sec: number) { const till = this.e.now + sec; if (what === 'wind') this.swellWind = till; else this.swellWater = till; this.acc = 1; }
+  calm() { this.swellWind = this.swellWater = -1; this.acc = 1; }
+
   update(dt: number) {
     this.acc += dt; if (this.acc < 0.12) return; this.acc = 0; // ~8 Гц достаточно: параметры сглажены
-    const { e, L, env, R } = this, now = e.now, w = env.wind, gust = clamp(w.gust), night = env.night;
-    e.locate(SPOUT.x, SPOUT.y, SPOUT.z); this.stream(L.brook, 0.057, now); this.stream(L.brook2, 0.05, now);
-    if (L.pond) { e.locate(SHORE.x, SHORE.y, SHORE.z); L.pond.g.to(0.033 * e.att ** 1.2, 0.5, now); L.pond.pan.to(e.pan, 0.4, now); }
-    if (L.wind) { L.wind.g.to(0.02 + 0.055 * w.strength + 0.05 * gust, 0.7, now); L.wind.f.to(260 + 620 * w.strength, 0.8, now); }
-    if (L.leaves) { e.locate(GROVE.x, GROVE.y, GROVE.z); L.leaves.g.to((0.006 + 0.13 * gust ** 1.4 + 0.012 * w.strength) * e.att, 0.35, now); L.leaves.pan.to(e.pan * 0.8, 0.4, now); L.leaves.f.to(2600 + 3400 * gust, 0.5, now); }
+    const { e, L, env, R } = this, now = e.now, w = env.wind, gust = clamp(w.gust), night = env.night, windy = now < this.swellWind, wet = now < this.swellWater ? 2.1 : 1, V = e.view;
+    e.locate(SPOUT.x, SPOUT.y, SPOUT.z); this.stream(L.brook, 0.057 * V.stream * wet, now); this.stream(L.brook2, 0.05 * V.stream * wet, now);
+    if (L.pond) { e.locate(SHORE.x, SHORE.y, SHORE.z); L.pond.g.to(0.033 * V.pond * wet * e.att ** 1.2, 0.5, now); L.pond.f.to(2400 * V.bright, 0.6, now); L.pond.pan.to(e.pan, 0.4, now); }
+    if (L.wind) { const s = windy ? Math.max(w.strength, 0.75) : w.strength; L.wind.g.to((0.02 + 0.055 * s + 0.05 * (windy ? 1 : gust)) * V.wind, windy ? 0.35 : 0.7, now); L.wind.f.to(260 + 620 * s, 0.8, now); }
+    if (L.leaves) { const gust = windy ? Math.max(0.6, w.gust) : clamp(w.gust); e.locate(GROVE.x, GROVE.y, GROVE.z); L.leaves.g.to((0.006 + 0.13 * gust ** 1.4 + 0.012 * w.strength) * e.att, 0.35, now); L.leaves.pan.to(e.pan * 0.8, 0.4, now); L.leaves.f.to(2600 + 3400 * gust, 0.5, now); }
 
     if (now > this.nextDrip) { // редкая внятная капля поверх журчания
       this.nextDrip = now + R.log(1.6, 9);

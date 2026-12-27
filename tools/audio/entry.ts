@@ -1,42 +1,12 @@
 // tools/audio/entry.ts — страница офлайн-рендера звука: тот же движок на OfflineAudioContext.
-import * as THREE from 'three';
-import { createBus, createEnv } from '../../src/core/env.ts';
-import { createSoundscape } from '../../src/audio/soundscape.ts';
 import { createAudio } from '../../src/audio/index.ts';
-import type { BusEvent, HandTool, Volumes } from '../../src/core/types.ts';
+import type { BusEvent } from '../../src/core/types.ts';
+import { AT, SR, once, render, strokes, world } from './stage.ts';
+import type { Cue, Emit, RenderOpts, Script } from './stage.ts';
+import { groupTest, viewTest, previewTest } from './checks.ts';
 
-/** Стенд шлёт и неполные данные: звук обязан их пережить. */
-type Emit = (type: BusEvent, d?: object) => void;
-type World = ReturnType<typeof world>;
-type Script = (t: number, emit: Emit, w: World) => void;
-/** Часть сценария, которой мир не нужен. */
-type Play = (t: number, emit: Emit) => void;
-type Cue = [at: number, type: BusEvent, d: object];
-interface RenderOpts { sec: number; hour?: number; script?: Script; fxOnly?: boolean; vol?: Partial<Volumes>; seed?: number }
 type Job = Omit<RenderOpts, 'script'> & { script: () => Script };
-declare global { interface Window { jobs: string[]; runJob(name: string): Promise<unknown>; liveTest(): Promise<unknown> } }
-
-const SR = 44100, STEP = 0.04;
-const AT = { knock: { x: 4.35, y: 0.5, z: -2.6 }, eave: { x: -4, y: 2.6, z: -1.8 }, sand: { x: -1.5, z: 3 }, pond: { x: 7.6, y: 0, z: -3 }, cat: { x: -4, y: 0.5, z: -2.9 }, lamp: { x: 3.7, y: 1, z: 0.35 }, tree: { x: -14, y: 4, z: -12 } };
-function world(hour: number) {
-  const bus = createBus(), env = createEnv(bus), camera = new THREE.PerspectiveCamera(32, 1.6, 0.5, 220);
-  camera.position.set(8.5, 9.5, 18.5); camera.lookAt(-0.5, 0.2, 0); camera.updateMatrixWorld(); env.jump(hour); env.update(0, 0);
-  return { bus, env, camera };
-}
-/** Сценарий: script(t, emit, w) вызывается каждый шаг. */
-async function render({ sec, hour = 16.2, script, fxOnly = false, vol, seed = 7 }: RenderOpts) {
-  const oc = new OfflineAudioContext(2, Math.round(sec * SR), SR), w = world(hour), sc = createSoundscape(oc, w, { seed });
-  if (fxOnly) { sc.nature.update = () => {}; sc.music.update = () => {}; }
-  if (vol) { sc.setVolumes(vol); for (const k of Object.values(sc.engine.buses)) { k.dry.gain.value = k.dryK.v; k.send.gain.value = k.sendK.v; } }
-  sc.fadeTo(1, fxOnly ? 0.001 : 3);
-  let cost = 0, n = 0, worst = 0;
-  const step = (t: number) => { w.env.update(STEP, t); script?.(t, (type, d) => (w.bus.emit as Emit)(type, d), w); const c = performance.now(); sc.update(STEP, t); const e = performance.now() - c; cost += e; worst = Math.max(worst, e); n++; };
-  for (let k = 1; k * STEP < sec; k++) { const t = k * STEP; oc.suspend(t).then(() => { step(t); oc.resume(); }); }
-  const t0 = performance.now(), buf = await oc.startRendering();
-  return { buf, info: { voices: sc.engine.maxSeen, dropped: sc.engine.dropped, updMs: +(cost / n).toFixed(4), worstMs: +worst.toFixed(2), renderX: +((sec * 1000) / (performance.now() - t0)).toFixed(0) } };
-}
-const once = (list: Cue[]): Play => { const q = [...list].sort((a, b) => a[0] - b[0]); return (t, emit) => { while (q.length && q[0][0] <= t) { const [, type, d] = q.shift()!; emit(type, d); } }; };
-const strokes = (tool: HandTool | 'ring', from: number, to: number, speed = 1.6): Play => (t, emit) => { if (t >= from && t < to) { const u = (t - from) / (to - from); emit('sand:rake', { tool, speed: speed * Math.sin(Math.PI * u) ** 0.6, x: -5 + 7 * u, z: 3 }); } else if (t >= to && t < to + 0.05) emit('sand:end', {}); };
+declare global { interface Window { jobs: string[]; runJob(name: string): Promise<unknown>; liveTest(): Promise<unknown>; checks: Record<string, () => Promise<unknown>> } }
 
 const FX: Record<string, Cue[]> = {
   knock: [[0.2, 'shishi:knock', AT.knock]], pour: [[0.2, 'shishi:pour', AT.knock]],
@@ -48,9 +18,13 @@ const FX: Record<string, Cue[]> = {
   bump: [[0.2, 'stone:bump', { power: 0.8 }], [0.8, 'stone:bump', { power: 0.3 }]], select: [[0.2, 'stone:select', {}]], bush: [[0.2, 'bush:place', AT.sand]], reset: [[0.2, 'garden:reset', {}]],
   uiClick: [[0.2, 'ui:click', {}]], uiOpen: [[0.2, 'ui:open', {}]], uiClose: [[0.2, 'ui:close', {}]],
   principle: [[0.2, 'game:principle', { id: 'a', on: true }]], milestone: [[0.2, 'game:milestone', { id: 'm' }]], koan: [[0.2, 'game:koan', { text: '' }]],
+  teaPour: [[0.2, 'tea:pour', { ...AT.cup, on: true }], [2.9, 'tea:pour', { ...AT.cup, on: false }]],
+  teaSip: [[0.2, 'tea:sip', { ...AT.cup, left: 0.67 }], [2, 'tea:sip', { ...AT.cup, left: 0.33 }], [3.8, 'tea:sip', { ...AT.cup, left: 0 }]],
+  teaWare: [[0.2, 'tea:ware', { ...AT.cup, what: 'pot', move: 'lift' }], [1, 'tea:ware', { ...AT.cup, what: 'pot', move: 'set' }], [1.8, 'tea:ware', { ...AT.cup, what: 'cup', move: 'lift' }], [2.6, 'tea:ware', { ...AT.cup, what: 'cup', move: 'set' }]],
+  shojiOpen: [[0.2, 'shoji:slide', { ...AT.shoji, open: true }]], shojiClose: [[0.2, 'shoji:slide', { ...AT.shoji, open: false }]],
   storm: Array.from({ length: 90 }, (_, i): Cue => [0.2 + i * 0.02, (['shishi:knock', 'stone:place', 'koi:splash', 'game:milestone', 'chime:ring', 'ema:clack', 'stone:bump'] as const)[i % 7], { ...AT.sand, size: 1, power: 1, index: i }]),
 };
-const TAIL: Record<string, number> = { purr: 5, milestone: 9, principle: 7, koan: 7, reset: 6, bird: 4, storm: 6, chime: 5 };
+const TAIL: Record<string, number> = { purr: 5, milestone: 9, principle: 7, koan: 7, reset: 6, bird: 4, storm: 6, chime: 5, teaPour: 4.5, teaSip: 6.5, teaWare: 3.5 };
 
 function mixScript(withPlay: boolean): Script {
   const list: Cue[] = []; for (let t = 5; t < 200; t += 13.5) list.push([t, 'shishi:knock', AT.knock], [t + 0.5, 'shishi:pour', AT.knock]);
@@ -64,9 +38,13 @@ const JOBS: Record<string, Job> = {
   music: { sec: 150, hour: 18.6, script: () => mixScript(false), vol: { wind: 0, water: 0, shishi: 0, plaques: 0, chimes: 0, life: 0 } }, nature: { sec: 60, hour: 21, script: () => mixScript(false), vol: { music: 0 } },
   rake5: { sec: 5, fxOnly: true, script: () => strokes('rake5', 0.3, 3.8) }, rake3: { sec: 5, fxOnly: true, script: () => strokes('rake3', 0.3, 3.8) }, stick: { sec: 5, fxOnly: true, script: () => strokes('stick', 0.3, 3.8, 1) }, smooth: { sec: 5, fxOnly: true, script: () => strokes('smooth', 0.3, 3.8) }, ring: { sec: 5, fxOnly: true, script: () => strokes('ring', 0.3, 3.8, 1) },
 };
-for (const [k, l] of Object.entries(FX)) JOBS[k] = { sec: TAIL[k] || 3, fxOnly: true, script: () => once(l) };
+for (const [k, l] of Object.entries(FX)) JOBS[k] = { sec: TAIL[k] || 3, fxOnly: true, view: /^(tea|shoji)/.test(k) ? 'tea' : 'garden', script: () => once(l) };
 JOBS.owl = { sec: 4, hour: 22, fxOnly: true, script: () => once(FX.bird) }; JOBS.cricket = { sec: 3, hour: 22, fxOnly: true, script: () => once([[0.2, 'cricket:chirp', { x: 4, y: 0, z: 5 }]]) };
 
+JOBS.stormBridge = { ...JOBS.storm, view: 'bridge', script: () => once(FX.storm.map(([t, k, d]) => [t, k, { ...d, ...(k === 'koi:splash' ? AT.feet : k === 'chime:ring' ? AT.eave : {}) }])) };
+JOBS.stormTea = { ...JOBS.stormBridge, view: 'tea' };
+JOBS.mixTea = { sec: 60, hour: 18.6, view: 'tea', script: () => mixScript(false) }; JOBS.mixBridge = { sec: 60, hour: 18.6, view: 'bridge', script: () => mixScript(false) };
+window.checks = { groups: groupTest, views: viewTest, preview: previewTest };
 window.jobs = Object.keys(JOBS);
 window.runJob = async (name) => {
   const J = JOBS[name], { buf, info } = await render({ ...J, script: J.script() }), n = buf.length, L = buf.getChannelData(0), R = buf.getChannelData(1), i16 = new Int16Array(n * 2);

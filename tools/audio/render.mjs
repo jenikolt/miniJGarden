@@ -1,5 +1,5 @@
 // tools/audio/render.mjs — офлайн-рендер звука в WAV под общей блокировкой браузера (.shot.lock).
-// node tools/audio/render.mjs [--jobs=mixEvening,knock] [--spec] [--live]  → qa/audio/*.wav (+ *.png)
+// node tools/audio/render.mjs [--jobs=mixEvening,knock] [--spec] [--live] [--checks=groups,views,preview] [--jobs=none]  → qa/audio/*.wav (+ *.png)
 import { chromium } from 'playwright-core';
 import { build } from 'esbuild';
 import { mkdir, rm, stat, writeFile, utimes } from 'node:fs/promises';
@@ -23,6 +23,7 @@ try {
   page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/404/.test(m.text())) console.log(m.type() + ': ' + m.text().slice(0, 500)); });
   await page.goto(`http://127.0.0.1:${server.address().port}/`); await page.waitForFunction(() => document.body.dataset.ready);
   if (arg.live) { const p = page.evaluate(() => window.liveTest()); await nap(200); await page.mouse.click(50, 50); console.log('live', JSON.stringify(await p)); }
+  for (const c of arg.checks ? arg.checks.split(',') : []) { const r = await page.evaluate((n) => window.checks[n](), c); console.log(`— ${c}: ${r.ok ? 'верно' : 'ОШИБКА'}`); for (const l of r.lines) console.log('  ' + l); if (!r.ok) code = 1; }
   const all = await page.evaluate(() => window.jobs), jobs = arg.jobs ? (arg.jobs === 'none' ? [] : arg.jobs.split(',')) : all;
   for (const name of jobs) { const r = await page.evaluate((n) => window.runJob(n), name), file = path.join(OUT, name + '.wav'); await writeFile(file, wav(Buffer.from(r.pcm, 'base64'))); made.push(file); console.log(name.padEnd(11), JSON.stringify(r.m)); }
 } catch (e) { code = 1; console.log('RENDER FAIL ' + e.message); } finally { clearInterval(beat); await browser?.close().catch(() => {}); server.close(); await rm(LOCK, { recursive: true, force: true }); }

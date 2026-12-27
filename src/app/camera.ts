@@ -12,7 +12,7 @@ interface Pose { x: number; y: number; z: number; yaw: number; pitch: number; di
 interface Look { yaw: number; pitch: number; fov: number }
 const VEIL = 0.38; // с: занавес перед сменой места
 const SEATS = {
-  tea: { look: (tall: boolean): Look => ({ yaw: -0.03, pitch: -0.13, fov: tall ? 74 : 54 }), pitch: [-1.05, 0.75], fov: [26, 82], near: 0.05 },
+  tea: { look: (tall: boolean): Look => ({ yaw: -0.03, pitch: tall ? -0.16 : -0.26, fov: tall ? 74 : 58 }), pitch: [-1.05, 0.75], fov: [26, 82], near: 0.05 },
   bridge: { look: (tall: boolean): Look => ({ yaw: 0.06, pitch: -0.62, fov: tall ? 70 : 56 }), pitch: [-1.35, 0.7], fov: [22, 80], near: 0.12 },
 } as const;
 export type Rig = ReturnType<typeof createCameraRig>;

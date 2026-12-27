@@ -2,7 +2,7 @@
 import { createBank, KOTO_BASES } from '../../src/audio/bank.ts';
 import { makeRand, midi } from '../../src/audio/dsp.ts';
 const fake = { createBuffer: (n, len, sr) => { const c = Array.from({ length: n }, () => new Float32Array(len)); return { length: len, sampleRate: sr, duration: len / sr, getChannelData: (i) => c[i], copyToChannel: (x, i) => c[i].set(x) }; } };
-const bank = createBank(fake, makeRand(3)), LOOPS = new Set(['brook', 'brook2', 'pondLoop', 'wind', 'leaves', 'grit', 'hiss', 'tone', 'breath']);
+const bank = createBank(fake, makeRand(3)), LOOPS = new Set(['brook', 'brook2', 'pondLoop', 'wind', 'leaves', 'grit', 'hiss', 'tone', 'breath', 'teaStream']);
 let mem = 0, total = 0, bad = 0;
 for (const n of bank.names) {
   const t = performance.now(), b = bank.get(n), ms = performance.now() - t, x = b.getChannelData(0), N = x.length; total += ms; mem += N * 4 * (n.startsWith('brook') || n === 'pondLoop' || n === 'wind' ? 2 : 1);

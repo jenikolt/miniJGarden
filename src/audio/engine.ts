@@ -2,7 +2,7 @@
 import { clamp, gardenImpulse, makeRand } from './dsp.ts';
 import { createBank } from './bank.ts';
 import type { PerspectiveCamera } from 'three';
-import type { PointXYZ, Volumes } from '../core/types.ts';
+import type { Place, PointXYZ, Volumes } from '../core/types.ts';
 import type { Rand } from './dsp.ts';
 
 export type BusName = Exclude<keyof Volumes, 'master'>;
@@ -13,29 +13,40 @@ export interface MixBus { dry: GainNode; send: GainNode; dryK: Knob; sendK: Knob
 export interface PlayOpts {
   bus?: BusName; gain?: number; rate?: number; when?: number; x?: number; y?: number; z?: number; pan?: number; send?: number; lp?: number;
   offset?: number; dur?: number; fadeIn?: number; fadeOut?: number; prio?: number; loop?: boolean;
+  /** Звук под рукой: идёт мимо «стены» дома. Звуки рук без места на сцене близкие всегда. */ near?: boolean;
 }
 /** Панорама, а без StereoPanner — простой усилитель. */
 type Panner = AudioNode & { pan?: AudioParam };
 export interface Voice { prio: number; src: AudioBufferSourceNode; g: GainNode; p: Panner; f: BiquadFilterNode | null; stop(tau?: number): void }
-export interface LayerOpts { bus?: BusName; type?: BiquadFilterType; freq?: number; q?: number; send?: number; rate?: number; gain?: number }
+export interface LayerOpts { bus?: BusName; type?: BiquadFilterType; freq?: number; q?: number; send?: number; rate?: number; gain?: number; near?: boolean }
 export interface Layer { src: AudioBufferSourceNode; g: Fader; f: Fader; rate: Fader; pan: Fader; stop(at: number): void }
 export interface EngineOpts { mobile?: boolean; seed?: number }
 
 const MAX_VOICES = 24;
 const REF = 22; // м: расстояние базовой камеры до центра сада, там усиление = 1
 
+/** Акустика места: wall и lp — громкость и срез сада за стеной (lp 0 — без среза), rev — отзвук, stream и pond — близость воды, wind — ветер у самого уха. */
+interface Acoustics { wall: number; lp: number; rev: number; stream: number; pond: number; bright: number; wind: number }
+const VIEWS: Record<Place, Acoustics> = {
+  garden: { wall: 1, lp: 0, rev: 0.5, stream: 1, pond: 1, bright: 1, wind: 1 },
+  tea: { wall: 0.38, lp: 1700, rev: 0.3, stream: 0.9, pond: 1, bright: 1, wind: 1.5 },
+  bridge: { wall: 0.66, lp: 0, rev: 0.4, stream: 1.1, pond: 1.6, bright: 1.6, wind: 1.35 },
+};
+
 /** Параметр с памятью: лишние автоматизации не ставятся. */
 export class Knob {
   declare p: AudioParam; declare v: number;
   constructor(param: AudioParam, v: number) { this.p = param; this.v = v; param.value = v; }
   to(v: number, tau: number, now: number) { if (Math.abs(v - this.v) <= Math.abs(this.v) * 0.015 + 1e-5) return; this.v = v; this.p.setTargetAtTime(v, now, tau); }
+  snap(v: number) { this.v = v; this.p.cancelScheduledValues(0); this.p.value = v; }
 }
 
 export class Engine {
   declare ac: BaseAudioContext; declare rand: Rand; declare bank: ReturnType<typeof createBank>;
   declare voices: Voice[]; declare maxSeen: number; declare dropped: number; declare mobile: boolean;
   declare sum: GainNode; declare fade: GainNode; declare masterGain: GainNode; declare masterK: Knob;
-  declare rev: ConvolverNode; declare revOut: GainNode; declare buses: Record<BusName, MixBus>;
+  declare rev: ConvolverNode; declare revOut: GainNode; declare buses: Record<BusName, MixBus>; declare near: MixBus;
+  declare view: Acoustics; declare wallK: Knob; declare wallSendK: Knob; declare wallF: Knob; declare wallSendF: Knob; declare revK: Knob;
   declare lx: number; declare ly: number; declare lz: number; declare rx: number; declare ry: number; declare rz: number;
   declare pan: number; declare att: number; declare air: number;
   constructor(actx: BaseAudioContext, { mobile = false, seed = Date.now() }: EngineOpts = {}) {
@@ -57,14 +68,17 @@ export class Engine {
     // общий реверб открытого сада
     this.rev = actx.createConvolver(); this.rev.normalize = false;
     this.revOut = g(0.5); this.rev.connect(this.revOut).connect(this.sum);
-    this.mobile = mobile;
+    this.mobile = mobile; this.view = VIEWS.garden; this.revK = new Knob(this.revOut.gain, this.view.rev);
 
-    // группы громкости: сухой вход и посыл
+    // «стена» дома: через неё идёт весь сад, прямой звук и посыл отдельно; в саду она прозрачна (срез на частоте Найквиста)
+    const wall = (to: AudioNode) => { const f = actx.createBiquadFilter(), w = g(); f.type = 'lowpass'; f.Q.value = 0; f.connect(w).connect(to); return { f, k: new Knob(w.gain, 1), fk: new Knob(f.frequency, actx.sampleRate / 2) }; };
+    const wd = wall(this.sum), ws = wall(this.rev); this.wallK = wd.k; this.wallF = wd.fk; this.wallSendK = ws.k; this.wallSendF = ws.fk;
+
+    // группы громкости: сухой вход и посыл. Музыка и близкие звуки рук (near) стену обходят
+    const mixBus = (inside: boolean): MixBus => { const dry = g(), send = g(); dry.connect(inside ? this.sum : wd.f); send.connect(inside ? this.rev : ws.f); return { dry, send, dryK: new Knob(dry.gain, 1), sendK: new Knob(send.gain, 1) }; };
     this.buses = {} as Record<BusName, MixBus>;
-    for (const name of BUSES) {
-      const dry = g(), send = g(); dry.connect(this.sum); send.connect(this.rev);
-      this.buses[name] = { dry, send, dryK: new Knob(dry.gain, 1), sendK: new Knob(send.gain, 1) };
-    }
+    for (const name of BUSES) this.buses[name] = mixBus(name === 'music');
+    this.near = mixBus(true);
     this.masterK = new Knob(this.masterGain.gain, 1);
     this.lx = 0; this.ly = 9; this.lz = 18; this.rx = 1; this.ry = 0; this.rz = 0; // слушатель
     this.pan = 0; this.att = 1; this.air = 12000;
@@ -83,6 +97,14 @@ export class Engine {
     const e = camera?.matrixWorld?.elements; if (!e) return;
     this.rx = e[0]; this.ry = e[1]; this.rz = e[2]; this.lx = e[12]; this.ly = e[13]; this.lz = e[14];
   }
+
+  /** Акустика места. Переход около двух секунд; instant — сразу. */
+  setView(place: Place, instant = false) {
+    const v = this.view = VIEWS[place], n = this.now, f = v.lp || this.ac.sampleRate / 2;
+    for (const [k, x] of [[this.wallK, v.wall], [this.wallSendK, v.wall], [this.wallF, f], [this.wallSendF, f], [this.revK, v.rev]] as const) if (instant) k.snap(x); else k.to(x, 0.55, n);
+  }
+  /** Громкость группы (выключенная — 0: её звуки не заводятся и не отнимают голоса у соседей). */
+  level(name: BusName) { return this.buses[name].dryK.v; }
 
   /** Пишет this.pan / att / air для точки мира. */
   locate(x: number, y: number, z: number) {
@@ -109,8 +131,8 @@ export class Engine {
    * Голос из банка. o: bus, gain, rate, when, x,y,z | pan, send, lp, offset, dur, fadeIn, fadeOut, prio, loop, detune(param, t).
    */
   play(name: string, o: PlayOpts = {}): Voice | null {
-    const prio = o.prio ?? 1; if (!this.room(prio)) return null;
-    const ac = this.ac, now = ac.currentTime, t = Math.max(now, o.when ?? now), bus = this.buses[o.bus || 'hands'];
+    const group = o.bus || 'hands', prio = o.prio ?? 1; if (!this.level(group) || !this.room(prio)) return null;
+    const ac = this.ac, now = ac.currentTime, t = Math.max(now, o.when ?? now), bus = group === 'hands' && (o.near || o.x === undefined) ? this.near : this.buses[group];
     let gain = o.gain ?? 0.5, pan = o.pan ?? 0, lp = o.lp ?? 0;
     if (o.x !== undefined) { this.locate(o.x, o.y || 0, o.z!); gain *= this.att; pan = this.pan; lp = lp ? Math.min(lp, this.air) : this.air; }
     const src = ac.createBufferSource(), g = ac.createGain(), p = this.panner(pan);
@@ -124,15 +146,15 @@ export class Engine {
       const fo = o.fadeOut ?? 0.1; g.gain.setValueAtTime(gain, t + Math.max(o.fadeIn || 0, o.dur - fo)); g.gain.linearRampToValueAtTime(0, t + o.dur); 
     }
     src.start(t, o.offset || 0); if (o.dur) src.stop(t + o.dur + 0.02);
-    const v: Voice = { prio, src, g, p, f, stop: (tau = 0.05) => { const n = ac.currentTime; g.gain.cancelScheduledValues(n); g.gain.setTargetAtTime(0, n, tau); try { src.stop(n + tau * 7); } catch { /* уже остановлен */ } } };
+    const v: Voice = { prio, src, g, p, f, stop: (tau = 0.05) => { const n = ac.currentTime, was = g.gain.value; g.gain.cancelScheduledValues(n); g.gain.setValueAtTime(was, n); /* обрыв посреди нарастания — без скачка */ g.gain.setTargetAtTime(0, n, tau); try { src.stop(n + tau * 7); } catch { /* уже остановлен */ } } };
     src.onended = () => { src.disconnect(); f?.disconnect(); g.disconnect(); p.disconnect(); s?.disconnect(); const i = this.voices.indexOf(v); if (i >= 0) this.voices.splice(i, 1); };
     this.voices.push(v); if (this.voices.length > this.maxSeen) this.maxSeen = this.voices.length;
     return v;
   }
 
   /** Постоянный слой: петля → фильтр → громкость → панорама. Не входит в лимит голосов. */
-  layer(name: string, { bus = 'wind', type = 'lowpass', freq = 8000, q = 0.6, send = 0, rate = 1, gain = 0 }: LayerOpts = {}): Layer {
-    const ac = this.ac, src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), p = this.panner(0), b = this.buses[bus];
+  layer(name: string, { bus = 'wind', type = 'lowpass', freq = 8000, q = 0.6, send = 0, rate = 1, gain = 0, near = false }: LayerOpts = {}): Layer {
+    const ac = this.ac, src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), p = this.panner(0), b = near ? this.near : this.buses[bus];
     src.buffer = this.bank.get(name); src.loop = true;
     f.type = type; src.connect(f).connect(g).connect(p).connect(b.dry);
     const s = ac.createGain(); s.gain.value = send; p.connect(s).connect(b.send);
@@ -149,10 +171,12 @@ export class Engine {
     this.play(name, { bus: o.bus, rate: (o.rate || 1) * 0.997, gain: a * 0.09, pan: clamp(p * 0.5 + 0.35, -0.8, 0.8), lp: 1300, when: now + 0.232, send: 0.6, prio: 0 });
   }
 
-  setVolumes(v: Partial<Volumes> = {}) {
+  setVolumes(v: Partial<Volumes> = {}, instant = false) {
     const n = this.now, sq = (x: number) => (clamp(x) / 0.75) ** 1.6; // 0.75 — эталонный баланс, 1 — +4 дБ
-    if (v.master !== undefined) this.masterK.to(sq(v.master), 0.08, n);
-    for (const name of BUSES) { const x = v[name], b = this.buses[name]; if (x !== undefined) { b.dryK.to(sq(x), 0.15, n); b.sendK.to(sq(x), 0.15, n); } }
+    if (v.master !== undefined) { if (instant) this.masterK.snap(sq(v.master)); else this.masterK.to(sq(v.master), 0.08, n); }
+    for (const name of BUSES) { const x = v[name]; if (x === undefined) continue;
+      for (const b of name === 'hands' ? [this.buses.hands, this.near] : [this.buses[name]]) for (const k of [b.dryK, b.sendK]) if (instant) k.snap(sq(x)); else k.to(sq(x), 0.15, n);
+    }
   }
   fadeTo(v: number, sec: number) { const p = this.fade.gain, n = this.now; p.cancelScheduledValues(n); p.setTargetAtTime(v, n, sec / 4); }
 }

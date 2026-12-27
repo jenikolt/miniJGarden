@@ -128,3 +128,20 @@ export function gardenImpulse(sr: number, sec: number, R: () => number) {
   const k = 1 / Math.sqrt(e / 2); for (const c of chs) for (let i = 0; i < n; i++) c[i] *= k; // единичная энергия
   return chs;
 }
+
+/** Готовый звук: частота дискретизации и каналы. */
+export interface Sound { sr: number; ch: Buf[] }
+export type Recipe = (R: Rand) => Sound;
+export type StrikeMode = [f: number, a: number, d: number];
+export interface StrikeOpts { click?: number; clickF?: number; ms?: number; R: Rand }
+export const HI = 44100, LO = 22050;
+export const one = (sr: number, x: Buf, a = 0.0006, b = 0.03, p = 0.9): Sound => ({ sr, ch: [norm(edges(x, sr, a, b), p)] });
+
+/** Удар по дереву/бамбуку/камню: набор мод + щелчок касания. */
+export function strike(sr: number, sec: number, modes: StrikeMode[], { click = 0.2, clickF = 3000, ms = 2.2, R }: StrikeOpts) {
+  const o = alloc(sec, sr);
+  for (const [f, a, d] of modes) mode(o, sr, 0, f, a, d);
+  const n = noise(Math.round(0.03 * sr), R); biquad(n, sr, 'bp', clickF, 0.7);
+  for (let i = 0; i < n.length; i++) n[i] *= Math.exp((-i / sr) * (1000 / ms));
+  return mix(o, n, click * 2.2);
+}

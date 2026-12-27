@@ -1,28 +1,13 @@
 // audio/bank.ts — банк звуков: каждый рецепт один раз считает буфер, дальше голос = дешёвый BufferSource.
 import * as D from './dsp.ts';
-import { alloc, noise, biquad, sweep, mode, bubble, grain, norm, edges, shape, mix, smooth, TAU } from './dsp.ts';
-import type { Buf, Rand } from './dsp.ts';
+import { alloc, noise, biquad, sweep, mode, bubble, grain, norm, shape, mix, smooth, one, strike, makeRand, HI, LO, TAU } from './dsp.ts';
+import { TEA_RECIPES } from './bank-tea.ts';
+import type { Rand, Recipe } from './dsp.ts';
 
-/** Готовый звук: частота дискретизации и каналы. */
-interface Sound { sr: number; ch: Buf[] }
-type Recipe = (R: Rand) => Sound;
-type StrikeMode = [f: number, a: number, d: number];
 type BellPart = [ratio: number, a: number, d: number, beat: number];
 type WhistleNote = [t0: number, dur: number, f0: number, f1: number, a: number, trill?: number, depth?: number, curve?: number];
-interface StrikeOpts { click?: number; clickF?: number; ms?: number; R: Rand }
 
-const HI = 44100, LO = 22050;
-const one = (sr: number, x: Buf, a = 0.0006, b = 0.03, p = 0.9): Sound => ({ sr, ch: [norm(edges(x, sr, a, b), p)] });
 export const KOTO_BASES = [50, 55, 60, 65, 70, 75, 80];
-
-/** Удар по дереву/бамбуку/камню: набор мод + щелчок касания. */
-function strike(sr: number, sec: number, modes: StrikeMode[], { click = 0.2, clickF = 3000, ms = 2.2, R }: StrikeOpts) {
-  const o = alloc(sec, sr);
-  for (const [f, a, d] of modes) mode(o, sr, 0, f, a, d);
-  const n = noise(Math.round(0.03 * sr), R); biquad(n, sr, 'bp', clickF, 0.7);
-  for (let i = 0; i < n.length; i++) n[i] *= Math.exp((-i / sr) * (1000 / ms));
-  return mix(o, n, click * 2.2);
-}
 
 /** Металл/чаша: каждая мода — пара чуть расстроенных тонов, отсюда живое биение. */
 function bell(sr: number, sec: number, f0: number, parts: BellPart[], R: Rand) {
@@ -232,6 +217,8 @@ const RECIPES: Record<string, Recipe> = {
 };
 const clampU = (v: number) => Math.min(1, Math.max(0, v));
 for (const m of KOTO_BASES) RECIPES['koto' + m] = (R) => koto(m, R);
+// у чайных звуков своя случайность: общий рисунок сада от них не меняется
+Object.entries(TEA_RECIPES).forEach(([name, f], i) => { RECIPES[name] = () => f(makeRand(101 + i * 17)); });
 
 export function createBank(actx: BaseAudioContext, R: Rand) {
   const map = new Map<string, AudioBuffer>();

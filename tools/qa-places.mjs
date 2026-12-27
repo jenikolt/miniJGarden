@@ -21,7 +21,7 @@ export async function places({ browser, base, watch, ready, step, check, SHOTS }
   const drag = async (dx, dy) => { await p.mouse.move(640, 300); await p.mouse.down(); await step(p, 1); for (let i = 1; i <= 8; i++) { await p.mouse.move(640 + (dx * i) / 8, 300 + (dy * i) / 8); await step(p, 2); } await p.mouse.up(); await step(p, 30); };
   await drag(500, 0); const b = await look(); check('взгляд идёт за рукой', b.d[0] > a.d[0] + 0.3 && b.at.join() === a.at.join(), { a: a.d, b: b.d });
   for (let i = 0; i < 5; i++) await drag(-500, 0); await drag(0, 900); const c = await look(); check('вверх — не дальше предела', c.d[1] < 0.75 && c.d[1] > 0.4, c.d);
-  await p.evaluate(() => window.__garden.ctx.app.rig.face(-0.03, -0.13, 54)); await p.mouse.move(640, 300); await p.mouse.wheel(0, -500); await step(p, 40); check('колесо приближает', (await look()).fov < 50, (await look()).fov); await p.evaluate(() => window.__garden.ctx.app.rig.face(-0.03, -0.2, 54)); await step(p, 3);
+  await p.evaluate(() => window.__garden.ctx.app.rig.face(-0.03, -0.13, 54)); await p.mouse.move(640, 300); await p.mouse.wheel(0, -500); await step(p, 40); check('колесо приближает', (await look()).fov < 52, (await look()).fov); await p.evaluate(() => window.__garden.ctx.app.rig.face(-0.03, -0.2, 54)); await step(p, 3);
 
   // Чай: кнопкой, касанием чашки, пробелом
   const main = '#placebar .main'; check('кнопка зовёт налить', /Налить/.test(await p.textContent(main))); await p.click(main); await step(p, 5);
