@@ -11,6 +11,8 @@ export function createBus() {
 }
 
 export const TIMES = { dawn: 6.6, day: 11, evening: 18.35, night: 22 };
+/** Какое время суток показывает час. */
+export const periodOf = (hour) => (hour < 4.6 || hour >= 20.3 ? 'night' : hour < 9 ? 'dawn' : hour < 17.3 ? 'day' : 'evening');
 
 export function createEnv(bus) {
   const env = {

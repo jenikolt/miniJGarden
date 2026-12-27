@@ -1,22 +1,16 @@
 // game/geometry.js — чистая геометрия композиции: группы, треугольники, пустота, вид с веранды.
 // Без three: модуль проверяется в node (tools/test-game.mjs).
 import { SAND, HOUSE } from '../core/layout.js';
+import { STONE_DIMS, KIND_SIZE } from '../core/stone-kinds.js';
 
 export const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
 export const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 /** Плавное «окно»: 0 → 1 на [a,b], 1 → 0 на [c,d]. */
 export const bell = (a, b, c, d, v) => smooth(a, b, v) * (1 - smooth(c, d, v));
 
-/** Радиус пятна и высота модели при scale = 1 (docs/CONTRACT.md). Длинная ось лежачих и наклон arch — вдоль X при rot = 0. */
-export const STONE_DIMS = {
-  tall: { r: 0.34, h: 1.0 }, low: { r: 0.5, h: 0.45 }, flat: { r: 0.45, h: 0.25 }, arch: { r: 0.42, h: 0.7 }, pebble: { r: 0.11, h: 0.14 },
-};
 /** Место созерцания: край веранды напротив песка, глаза сидящего. */
 export const VIEW = { x: -3.0, y: HOUSE.floorY + 0.75, z: HOUSE.engawa.z1 - 0.4 };
 export const JOIN_GAP = 0.6; // камни с просветом меньше этого читаются одной группой, м
-
-/** Звуковой/весовой размер вида при scale = 1 — та же таблица, что KIND_SIZE в js/sand/stones.js: size = KIND_SIZE × scale. */
-export const KIND_SIZE = { tall: 1, low: 0.8, arch: 0.75, flat: 0.55, pebble: 0.15 };
 
 const num = (v, d) => (Number.isFinite(v) ? v : d);
 /** Габариты по виду и размеру: size = KIND_SIZE × scale или готовый {r,h}. */

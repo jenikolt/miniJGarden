@@ -10,7 +10,7 @@ import { KOANS } from './koans.js';
 import { content, harmonyLevel } from './content.js';
 
 const SETTLE = 0.4, POLL = 2.5, IDLE_LISTEN = 7;  // с: пауза перед пересчётом; опрос; тишина для сиси-одоси
-const KOAN_GAP = 150, KOAN_IDLE = 25, NOTE_GAP = 7.5; // с: между трёхстишиями; покой перед ними; между сообщениями
+const KOAN_GAP = 150, KOAN_IDLE = 25, NOTE_GAP = 7.5, RAKE_MIN = 0.5; // с: между трёхстишиями; покой перед ними; между сообщениями; м граблями, чтобы это стало штрихом
 
 export function createGame(ctx) {
   const bus = ctx.bus || { on() {}, emit() {} };
@@ -21,12 +21,14 @@ export function createGame(ctx) {
   const state = { harmony: 0, level: harmonyLevel(0), bestHarmony: 0, theme: null, themesDone: [], koansSeen: [], reached: [], hintsOn: true };
   const on = {}; for (const p of PRINCIPLES) on[p.id] = false;
   let time = 0, dirty = 0.1, poll = 0, idle = 0, sig = null, cached = null, S = null, quiet = true; // quiet — первый пересчёт без событий
-  const did = { raked: false };
+  const did = { raked: false }; let rakeLen = 0;
   let koanWait = 60, context = 'any', koanDue = null, noteWait = 0;
   const notes = []; // очередь вех, чтобы не сыпались разом
 
   const note = (m) => notes.push(m);
-  const journey = createJourney((m) => { note(m); if (m.id === 'step:finish') { askKoan('done', 7); if (!state.theme) state.theme = themes.ofDay().id; } });
+  const changed = () => bus.emit('game:progress'); // прогресс стоит записать, даже если песок не трогали
+  // Последним шагом может оказаться событие (кот, фонари, бамбук): после любого шага финал проверяется заново
+  const journey = createJourney((m) => { note(m); if (m.id !== 'step:finish') dirty = dirty || SETTLE; if (m.id === 'step:finish') { askKoan('done', 7); if (!state.theme) state.theme = themes.ofDay().id; } }, changed);
 
   const inHand = () => { const l = sandStones(); if (Array.isArray(l)) for (const s of l) if (s?.state === 'held') return true; return false; };
 
@@ -38,8 +40,8 @@ export function createGame(ctx) {
     get current() { return THEMES.find((t) => t.id === state.theme) || null; },
     /** 0..1 — насколько читается выбранный замысел. */
     progress() { const t = themes.current; if (!t) return 0; evaluate(); return t.check(null, null, S); },
-    next() { const i = THEMES.findIndex((t) => t.id === state.theme); state.theme = THEMES[(i + 1) % THEMES.length].id; dirty = SETTLE; return themes.current; },
-    choose(id) { state.theme = THEMES.some((t) => t.id === id) ? id : null; dirty = SETTLE; return themes.current; },
+    next() { const i = THEMES.findIndex((t) => t.id === state.theme); state.theme = THEMES[(i + 1) % THEMES.length].id; dirty = SETTLE; changed(); return themes.current; },
+    choose(id) { state.theme = THEMES.some((t) => t.id === id) ? id : null; dirty = SETTLE; changed(); return themes.current; },
   };
 
   // ---- гармония ----
@@ -63,10 +65,10 @@ export function createGame(ctx) {
     for (const p of e.principles) if (told[p.id] !== p.on) { told[p.id] = p.on; if (!quiet) bus.emit('game:principle', { id: p.id, on: p.on, title: p.title }); }
     if (!quiet) {
       journey.observe(S, e.harmony, did);
-      for (const [at, id] of [[70, 'harmony70'], [90, 'harmony90']]) if (S.n && e.harmony >= at && !state.reached.includes(id)) { state.reached.push(id); note({ id, ...content.milestones[id] }); }
+      for (const [at, id] of [[70, 'harmony70'], [90, 'harmony90']]) if (S.n && e.harmony >= at && !state.reached.includes(id)) { state.reached.push(id); changed(); note({ id, ...content.milestones[id] }); }
       const t = themes.current;
-      if (t && !state.themesDone.includes(t.id) && t.check(null, null, S) >= THEME_DONE) { state.themesDone.push(t.id); note({ id: 'theme:' + t.id, title: t.title, text: content.themeDone + ' ' + t.text }); }
-    }
+      if (t && !state.themesDone.includes(t.id) && t.check(null, null, S) >= THEME_DONE) { state.themesDone.push(t.id); changed(); note({ id: 'theme:' + t.id, title: t.title, text: content.themeDone + ' ' + t.text }); }
+    } else if (journey.awaitsFinish) dirty = SETTLE; // загружен сад, где не хватало только финала
     quiet = false;
   }
 
@@ -77,7 +79,7 @@ export function createGame(ctx) {
     if (!pool.length) pool = KOANS.filter((k) => k.when.includes('any') && fresh(k));
     if (!pool.length) { state.koansSeen.length = 0; pool = KOANS.filter((k) => k.when.includes(tag)); if (!pool.length) pool = KOANS; }
     const k = pool[Math.floor(Math.random() * pool.length)];
-    state.koansSeen.push(k.text);
+    state.koansSeen.push(k.text); changed();
     return k.text;
   }
   function askKoan(tag, delay) { koanDue = { tag, t: delay }; }
@@ -86,10 +88,13 @@ export function createGame(ctx) {
   const act = (tag) => (e) => { idle = 0; dirty = SETTLE; if (tag) context = tag; return e; };
   bus.on('stone:lift', () => { idle = 0; });
   bus.on('stone:place', act('stone')); bus.on('bush:place', act('bush')); 
-  bus.on('sand:end', (e) => { idle = 0; dirty = SETTLE; context = 'rake'; if (e?.tool === 'rake5' || e?.tool === 'rake3') did.raked = true; });
+  bus.on('sand:end', (e) => { idle = 0; dirty = SETTLE; context = 'rake';
+    if (e?.tool !== 'rake5' && e?.tool !== 'rake3') return;
+    if (e.source === 'hand') { rakeLen += e.length || 0; if (rakeLen >= RAKE_MIN) did.raked = true; } else if (e.source === 'whole') did.raked = true; // «весь сад» по кнопке тоже считается
+  });
   for (const t of ['stone:remove', 'stone:edit', 'sand:history']) bus.on(t, act());
   bus.on('stone:select', () => { idle = 0; }); bus.on('stone:bump', () => { idle = 0; });
-  bus.on('sand:rake', (e) => { idle = 0; if (!did.raked && (e?.tool === 'rake5' || e?.tool === 'rake3') && sandStones()?.length) did.raked = true; }); // «весь сад» по кнопке тоже считается
+  bus.on('sand:rake', () => { idle = 0; });
   bus.on('garden:reset', () => { idle = 0; dirty = SETTLE; context = 'reset'; for (const id in told) { told[id] = false; on[id] = false; } if (time > 60) askKoan('reset', 4); });
   bus.on('lanterns:on', () => { if (!time) return; context = 'evening'; journey.mark('evening'); });
   bus.on('wind:gust', (e) => { if (e?.power > 0.8 && idle > 10) context = 'wind'; });

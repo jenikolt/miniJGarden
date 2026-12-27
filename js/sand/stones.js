@@ -2,11 +2,11 @@
 import * as THREE from 'three';
 import { SAND } from '../core/layout.js';
 import { clamp, damp, rng, tint, boxUV } from '../core/kit.js';
+import { KIND_SIZE } from '../core/stone-kinds.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const MODELS = { tall: ['rock_tall_1', 'rock_tall_2'], low: ['rock_low_1', 'rock_low_2', 'rock_low_3'], flat: ['rock_flat_1', 'rock_flat_2'], arch: ['rock_arch_1'], pebble: ['pebble_1', 'pebble_2', 'pebble_3', 'pebble_4'] };
 const SHAPE = { tall: [0.62, 1, 0.55], low: [1, 0.45, 0.7], flat: [0.9, 0.24, 0.75], arch: [0.8, 0.7, 0.55], pebble: [0.22, 0.13, 0.18] };
-export const KIND_SIZE = { tall: 1, low: 0.8, arch: 0.75, flat: 0.55, pebble: 0.15 };
 const MAX_STONES = 40, MAX_BUSH = 4;
 
 function fallbackRock(kind, seed, mat) {
@@ -132,9 +132,9 @@ export function createStones(ctx, field, dust) {
     // Столкновения лежащих камней: раздвигаются по массе и толкают друг друга
     for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
       const a = list[i], b = list[j]; if (a.state === 'held' || b.state === 'held' || a.y > 0.12 || b.y > 0.12) continue;
-      let dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz); const need = (a.r + b.r) * 0.93; if (d >= need) continue;
-      if (d < 1e-3) { dx = 1; dz = 0; d = 1; }
-      const pen = need - d, nx = dx / d, nz = dz / d, wa = b.mass / (a.mass + b.mass), push = Math.min(pen, 1.6 * dt), kick = Math.min(1.1, pen * 7);
+      const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz), need = (a.r + b.r) * 0.93; if (d >= need) continue;
+      // Центры совпали: направление берём запасное, а глубину пересечения считаем по настоящему расстоянию
+      const same = d < 1e-3, nx = same ? 1 : dx / d, nz = same ? 0 : dz / d, pen = need - d, wa = b.mass / (a.mass + b.mass), push = Math.min(pen, 1.6 * dt), kick = Math.min(1.1, pen * 7);
       a.x -= nx * push * wa; a.z -= nz * push * wa; b.x += nx * push * (1 - wa); b.z += nz * push * (1 - wa); limit(a); limit(b);
       const rel = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz;
       if (rel < kick * 0.6) { const imp = kick - rel; a.vx -= nx * imp * wa; a.vz -= nz * imp * wa; b.vx += nx * imp * (1 - wa); b.vz += nz * imp * (1 - wa); }
@@ -145,7 +145,8 @@ export function createStones(ctx, field, dust) {
     return moving;
   }
   return {
-    group, list, add, remove, lift, drop, addBush, resize, pose, update, MAX_STONES, template,
+    group, list, add, remove, lift, drop, addBush, resize, pose, update, template,
+    get full() { return list.length >= MAX_STONES; },
     clear() { while (list.length) remove(list[0]); },
     setBushes: (st) => st.bushes.forEach((b) => poseBush(st, b)),
     clearBushes(st) { st.bushes.forEach((b) => st.obj.remove(b.obj)); st.bushes.length = 0; ctx.shadowsDirty = true; },

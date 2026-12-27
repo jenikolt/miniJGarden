@@ -21,7 +21,8 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 
 async function boot() {
   const canvas = document.getElementById('stage');
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !(mobile && devicePixelRatio > 2.5), powerPreference: 'high-performance', preserveDrawingBuffer: QA });
+  let renderer;
+  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: !(mobile && devicePixelRatio > 2.5), powerPreference: 'high-performance', preserveDrawingBuffer: QA }); } catch (e) { throw new Error('Не удалось запустить WebGL: ' + e.message); }
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false; // тени обновляются по расписанию, см. frame()
@@ -40,10 +41,12 @@ async function boot() {
   ctx.env.update(0, 0);
 
   const parts = []; ctx.parts = {}; const timing = {};
+  // Без песка и правил игры нет; растения, реквизит, живность и звук — украшение: их сбой не мешает войти
+  const REQUIRED = new Set(['mats', 'sky', 'world', 'sand', 'game']), FAILS_MAX = 5;
   const add = async (key, make, v, label) => {
     progress(v, label); await tick();
     const t0 = performance.now();
-    try { const p = await make(ctx); ctx.parts[key] = p; parts.push([key, p]); if (p.group) scene.add(p.group); } catch (e) { console.error('[' + key + ']', e); }
+    try { const p = await make(ctx); ctx.parts[key] = p; parts.push({ key, p, fails: 0 }); if (p.group) scene.add(p.group); } catch (e) { console.error('[' + key + ']', e); if (REQUIRED.has(key)) throw e; }
     timing[key] = Math.round(performance.now() - t0);
   };
   const app = createApp(ctx); ctx.app = app; // интерфейс загрузки виден сразу
@@ -73,7 +76,13 @@ async function boot() {
     const c0 = performance.now();
     ctx.env.update(dt, time);
     app.update?.(dt, time);
-    for (const [key, p] of parts) { try { p.update?.(dt, time); } catch (e) { if (!p._failed) { p._failed = true; console.error('[update ' + key + ']', e); } } }
+    for (const part of parts) {
+      if (part.fails >= FAILS_MAX && !REQUIRED.has(part.key)) continue; // необязательная часть сломалась насовсем: замирает
+      try { part.p.update?.(dt, time); part.fails = 0; } catch (e) {
+        if (!part.fails++ && !part.told) { part.told = true; console.error('[update ' + part.key + ']', e); }
+        if (part.fails === FAILS_MAX && REQUIRED.has(part.key)) bus.emit('part:broken', { key: part.key });
+      }
+    }
     shadowT -= dt;
     if (ctx.shadowsDirty || shadowT <= 0 || Math.abs(ctx.env.hour - lastHour) > 0.05) { renderer.shadowMap.needsUpdate = true; ctx.shadowsDirty = false; shadowT = ctx.env.wind.gust > 0.1 && !mobile ? 0.1 : 0.4; lastHour = ctx.env.hour; }
     renderer.render(scene, camera);
@@ -102,4 +111,4 @@ async function boot() {
   document.body.dataset.ready = 'true';
   if (!QA) requestAnimationFrame(loop);
 }
-boot().catch((e) => { console.error(e); document.body.dataset.ready = 'error'; const n = document.getElementById('bootLabel'); if (n) n.textContent = 'Не удалось запустить WebGL: ' + e.message; });
+boot().catch((e) => { console.error(e); document.body.dataset.ready = 'error'; const n = document.getElementById('bootLabel'); if (n) n.textContent = /WebGL/.test(e.message) ? e.message : 'Двор не открылся. Перезагрузите страницу. Причина: ' + e.message; });

@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { SAND } from '../js/core/layout.js';
 import { createGame } from '../js/game/index.js';
-import { STONE_DIMS, KIND_SIZE, massOf, groupStones, normalize } from '../js/game/geometry.js';
+import { massOf, groupStones, normalize } from '../js/game/geometry.js';
+import { STONE_DIMS, KIND_SIZE } from '../js/core/stone-kinds.js';
 import { content } from '../js/game/content.js';
 import { KOANS } from '../js/game/koans.js';
 import { THEMES } from '../js/game/themes.js';
@@ -111,17 +112,31 @@ test('путь первого вечера проходится до конца,
   run(g, 1); assert.equal(kinds().length, 0);
   g.sand.stones.push(t[0]); g.b.emit('stone:place', { size: 0.8 }); run(g, 1); assert.equal(g.game.journey.isDone('first'), true);
   g.sand.stones.push(t[1], t[2]); g.b.emit('stone:place', { size: 0.4 }); run(g, 5);
-  g.sand.q = stats(t, 0.9, 0.9, 0); g.b.emit('sand:end', {}); run(g, 2); assert.equal(g.game.journey.isDone('rake'), false, 'стартовый узор не в счёт');
-  g.sand.q = stats(t, 0.8, 0.8, 0.8); g.b.emit('sand:end', { tool: 'rake5' }); run(g, 5);
+  g.sand.q = stats(t, 0.9, 0.9, 0); for (const source of ['start', 'preset']) g.b.emit('sand:end', { tool: 'rake5', source }); g.b.emit('sand:end', { tool: 'rake5', source: 'hand', length: 0.02 }); run(g, 2); assert.equal(g.game.journey.isDone('rake'), false, 'стартовый узор, пресет и касание без штриха не в счёт');
+  g.sand.q = stats(t, 0.8, 0.8, 0.8); g.b.emit('sand:end', { tool: 'rake5', source: 'hand', length: 2 }); run(g, 5);
   t[0].bushes.push({ kind: 'moss' }); g.b.emit('bush:place'); run(g, 5);
   g.b.emit('lanterns:on'); g.b.emit('pointer:tap', { x: 7.6, z: -4.2, object: { userData: {}, parent: { userData: { action: 'koi' } } } });
   run(g, 3); g.b.emit('shishi:knock'); assert.equal(g.game.journey.isDone('shishi'), false); run(g, 6); g.b.emit('shishi:knock');
-  assert.equal(g.game.journey.isDone('shishi'), true); g.b.emit('sand:end'); run(g, 100);
+  assert.equal(g.game.journey.isDone('shishi'), true); run(g, 100);
   assert.equal(g.game.journey.complete, true, 'остался ' + g.game.journey.current?.id); assert.ok(g.game.state.theme);
   assert.equal(kinds().filter((k) => k.startsWith('step:')).length, 9); assert.ok(g.b.log.some((l) => l[0] === 'game:koan')); assert.ok(g.b.log.some((l) => l[0] === 'game:principle' && l[1].on));
   const s = JSON.parse(JSON.stringify(g.game.serialize())), h = garden(t, 0.8, 0.8, 0.8); assert.ok(h.game.restore(s)); run(h, 20);
   assert.equal(h.game.journey.complete, true); assert.equal(h.b.log.length, 0, 'после загрузки тихо'); assert.deepEqual(h.game.serialize().themesDone, s.themesDone);
   h.game.restore(null); h.game.restore({ journey: 5, koansSeen: 'x' });
+});
+test('финал наступает после любого последнего шага и ровно один раз', () => {
+  const last = { neighbors: (g) => g.b.emit('pointer:tap', { object: { userData: { action: 'cat' } } }), evening: (g) => g.b.emit('lanterns:on'), shishi: (g) => { run(g, 8); g.b.emit('shishi:knock'); } };
+  for (const id in last) {
+    const t = trio(); t[0].bushes = [{ kind: 'moss' }]; const g = garden(t, ...FULL), count = (k) => g.b.log.filter((l) => l[0] === 'game:milestone' && l[1].id === k).length;
+    run(g, 1); g.b.emit('sand:end', { tool: 'rake5', source: 'hand', length: 2 }); run(g, 1);
+    for (const o in last) if (o !== id) last[o](g); run(g, 2); assert.equal(g.game.journey.isDone(id), false, id); assert.equal(g.game.journey.isDone('finish'), false);
+    const saves = g.b.log.filter((l) => l[0] === 'game:progress').length; last[id](g); run(g, 120); assert.equal(count('step:finish'), 1, id); assert.ok(g.b.log.filter((l) => l[0] === 'game:progress').length > saves, 'прогресс просит записи');
+  }
+});
+test('финал ждёт гармонии; старое сохранение без финала его получает', () => {
+  const t = trio(), all = ['first', 'three', 'rake', 'rings', 'bush', 'evening', 'shishi', 'neighbors'], g = garden(t, 0, 0, 0); g.game.restore({ journey: { done: all } }); run(g, 5); assert.ok(g.game.state.harmony < 65); assert.equal(g.game.journey.isDone('finish'), false);
+  g.sand.q = stats(t, ...FULL); run(g, 5); assert.equal(g.game.journey.isDone('finish'), true);
+  const h = garden(trio(), ...FULL); h.game.restore({ journey: { done: all } }); run(h, 5); assert.equal(h.game.journey.isDone('finish'), true);
 });
 test('трёхстишия редкие: за час покоя не больше 25', () => { const g = garden(trio(), 0.5, 0.5); run(g, 3600, 0.5); const n = g.b.log.filter((l) => l[0] === 'game:koan').length; assert.ok(n >= 8 && n <= 25, n); return n + ' за час'; });
 test('темы: пустой сад безопасен, свой пример узнаётся, чужой нет', () => {

@@ -1,4 +1,4 @@
-const version = 'dd2c0e5575d09814';
+const version = '18fcc096a4ff472f';
 const files = [
   "index.html",
   "manifest.webmanifest",

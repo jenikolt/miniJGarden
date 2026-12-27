@@ -16,7 +16,7 @@ const GREENS = [['moss', 'Мох'], ['azalea', 'Азалия'], ['fern', 'Пап
 
 export function createHud(ctx, app) {
   const { input, rig, thumbs } = app, content = () => ctx.parts.game?.content || {};
-  let rake = 'rake5', tool = 'hand', time = 'day', viewI = 0, hintT = 0, toastT = 0; const toasts = [];
+  let rake = 'rake5', tool = 'hand', time = 'day', viewI = 0, hintT = 0, toastT = 0, shown = null; const toasts = [];
   const click = () => ctx.bus.emit('ui:click'), toolBtns = {}, top = {};
 
   const ib = (id, name, label, fn) => (top[id] = h('button', { type: 'button', class: 'ib', 'aria-label': label, title: label, html: icon(name), onclick: () => { click(); fn(); } }));
@@ -39,7 +39,7 @@ export function createHud(ctx, app) {
     const t = $('tray'); t.replaceChildren(); let items = [];
     if (tool === 'stone') items = KINDS.map(([k, n]) => card(input.stoneKind === k, thumbs.get('s:' + k, () => ctx.parts.sand.ops.template(k, 0).obj.clone(true)), n, () => { input.stoneKind = k; input.variant = 0; tray(); app.refreshHints(); }));
     if (tool === 'bush') items = GREENS.map(([k, n]) => card(input.bushKind === k, thumbs.get('b:' + k, () => ctx.parts.flora?.makeBush?.(k, 3)), n, () => { input.bushKind = k; tray(); }));
-    if (tool === 'rake') items = [chip('5 зубцов', rake === 'rake5', () => { rake = 'rake5'; input.tool = rake; tray(); }), chip('3 зубца', rake === 'rake3', () => { rake = 'rake3'; input.tool = rake; tray(); }), h('i', { class: 'sep' }), chip('Весь сад: линии', null, () => app.whole('straight')), chip('Весь сад: волны', null, () => app.whole('waves'))];
+    if (tool === 'rake') items = [chip('5 зубцов', rake === 'rake5', () => { rake = 'rake5'; input.tool = rake; tray(); }), chip('3 зубца', rake === 'rake3', () => { rake = 'rake3'; input.tool = rake; tray(); }), h('i', { class: 'sep' }), chip('Всё: линии', null, () => app.whole('straight')), chip('Всё: волны', null, () => app.whole('waves'))];
     if (tool === 'smooth') items = [chip('Разгладить всё', null, () => app.whole('none'))];
     t.append(...items); t.hidden = !items.length;
   }
@@ -51,29 +51,32 @@ export function createHud(ctx, app) {
     const c = content().tools?.[input.tool] || (Array.isArray(content().tools) && content().tools.find((x) => x.id === input.tool)); if (c) note(c.hint || c.text || '', 5);
     app.refreshHints();
   }
-  function note(text, sec = 3.5) { const n = $('hintline'); if (!text) return; n.textContent = text; n.classList.add('on'); hintT = sec; }
+  function note(text, sec = 3.5) { const n = $('hintline'); if (!text) return; n.textContent = text; n.classList.add('on'); hintT = sec;
+    if (shown && shown.sec - toastT < 1.5) toasts.unshift(shown); // прочитать не успели — покажем после подсказки
+    if (shown) { $('toast').classList.remove('on'); shown = null; toastT = 0.6; }
+  }
   function hideNote() { hintT = 0; $('hintline').classList.remove('on'); }
   function toast(title, text, cls = '', sec = 6) { toasts.push({ title, text, cls, sec }); if (toasts.length > 4) toasts.shift(); }
 
   /** Панель выбранного камня */
   function stonebar(st) {
-    const b = $('stonebar'); b.replaceChildren(); b.hidden = !st; if (!st) return; const O = ctx.parts.sand.ops;
-    const act = (fn) => () => { ctx.parts.sand.checkpoint(); fn(); ctx.parts.sand.touch(); ctx.shadowsDirty = true; ctx.bus.emit('stone:edit', { id: st.id }); };
+    const b = $('stonebar'); b.replaceChildren(); b.hidden = !st; if (!st) return; const S = ctx.parts.sand;
     b.append(h('b', { text: KINDS.find((k) => k[0] === st.kind)?.[1] || 'Камень' }),
-      chip('⟲', null, act(() => { st.rot += Math.PI / 12; O.pose(st); })), chip('⟳', null, act(() => { st.rot -= Math.PI / 12; O.pose(st); })),
-      chip('Меньше', null, act(() => { st.scale = Math.max(0.55, st.scale * 0.9); O.resize(st); O.setBushes(st); })), chip('Больше', null, act(() => { st.scale = Math.min(1.6, st.scale * 1.1); O.resize(st); O.setBushes(st); })),
-      st.bushes.length ? chip('Без зелени', null, act(() => { O.clearBushes(st); stonebar(st); })) : null, chip('Убрать', null, act(() => { O.remove(st); ctx.bus.emit('stone:remove', { id: st.id }); app.select(null); }), 'act'));
+      chip('⟲', null, () => S.turnStone(st, Math.PI / 12)), chip('⟳', null, () => S.turnStone(st, -Math.PI / 12)),
+      chip('Меньше', null, () => S.scaleStone(st, 0.9)), chip('Больше', null, () => S.scaleStone(st, 1.1)),
+      st.bushes.length ? chip('Без зелени', null, () => { S.clearGreens(st); stonebar(st); }) : null, chip('Убрать', null, () => { app.select(null); S.removeStone(st); }, 'act'));
   }
   return {
-    build, setTool, tray, note, hideNote, toast, stonebar, setSub: (t) => { if (t) $('subtitle').textContent = t; }, get tool() { return tool; },
+    build, setTool, tray, note, hideNote, toast, stonebar, setSub: (t) => { if (t) $('subtitle').textContent = t; }, get tool() { return tool; }, get time() { return time; },
     setTimeIcon(t) { time = t; top.time.innerHTML = icon(t); const n = TIMES.find((x) => x[0] === t)?.[1]; top.time.setAttribute('aria-label', 'Время суток: ' + n); },
     setSoundIcon(on) { top.sound.innerHTML = icon(on ? 'sound' : 'mute'); top.sound.setAttribute('aria-pressed', 'false'); top.sound.setAttribute('aria-label', on ? 'Выключить звук' : 'Включить звук'); },
     setHarmony(v) { $('harmonyNum').textContent = Math.round(v); $('enso').style.strokeDasharray = `${Math.max(0, v * 0.97)} 100`; $('harmonyBtn').setAttribute('aria-label', `Гармония сада: ${Math.round(v)} из 100`); },
     update(dt) {
       if (hintT > 0 && (hintT -= dt) <= 0) $('hintline').classList.remove('on');
+      if (app.panels.open) return; // лист закрывает двор: сообщения ждут, их время не идёт
       toastT -= dt; const n = $('toast');
-      if (toastT < 0 && n.classList.contains('on')) { n.classList.remove('on'); toastT = 1.2; } else if (toastT < 0 && toasts.length && hintT <= 0) { // ждём, пока погаснет строка подсказки
-        const t = toasts.shift(); n.className = 'toast ' + t.cls; n.replaceChildren(t.title ? h('b', { text: t.title }) : '', t.text ? h('p', { text: t.text }) : ''); void n.offsetWidth; n.classList.add('on'); toastT = t.sec; }
+      if (toastT < 0 && shown) { n.classList.remove('on'); shown = null; toastT = 1.2; } else if (toastT < 0 && toasts.length && hintT <= 0) { // ждём, пока погаснет строка подсказки
+        const t = shown = toasts.shift(); n.className = 'toast ' + t.cls; n.replaceChildren(t.title ? h('b', { text: t.title }) : '', t.text ? h('p', { text: t.text }) : ''); void n.offsetWidth; n.classList.add('on'); toastT = t.sec; }
     },
   };
 }
