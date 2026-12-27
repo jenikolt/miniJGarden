@@ -1,6 +1,6 @@
 // tools/audio/bank-check.mjs — проверка банка без браузера: время синтеза, NaN, постоянная составляющая, стыки петель, строй кото.
-import { createBank, KOTO_BASES } from '../../js/audio/bank.js';
-import { makeRand, midi } from '../../js/audio/dsp.js';
+import { createBank, KOTO_BASES } from '../../src/audio/bank.ts';
+import { makeRand, midi } from '../../src/audio/dsp.ts';
 const fake = { createBuffer: (n, len, sr) => { const c = Array.from({ length: n }, () => new Float32Array(len)); return { length: len, sampleRate: sr, duration: len / sr, getChannelData: (i) => c[i], copyToChannel: (x, i) => c[i].set(x) }; } };
 const bank = createBank(fake, makeRand(3)), LOOPS = new Set(['brook', 'brook2', 'pondLoop', 'wind', 'leaves', 'grit', 'hiss', 'tone', 'breath']);
 let mem = 0, total = 0, bad = 0;

@@ -73,7 +73,7 @@ export async function touch({ browser, base, watch, ready, step, at, check }) {
   const tw = (await sandOf(m)).stones[0]; await liftLast(); await step(m, 40); const after = (await sandOf(m)).stones[0];
   for (let i = 1; i <= 6; i++) { await send('touchMove', [[x, g[1] + i * 15, 0], [x + 72, g[1] + 72, 1]]); await step(m, 4); } await step(m, 40); const moved = (await sandOf(m)).stones[0]; await send('touchEnd', []); await step(m, 60);
   check('второй палец поворачивает камень', Math.abs(tw[3] - st[3]) > 0.3, { was: st, tw }); check('подъём второго пальца не даёт скачка', Math.hypot(after[1] - tw[1], after[2] - tw[2]) < 0.05, { tw, after }); check('оставшийся палец ведёт камень дальше', Math.hypot(moved[1] - after[1], moved[2] - after[2]) > 0.5, { after, moved });
-  await m.evaluate(() => window.__garden.ctx.app.undo()); await step(m, 5); check('перенос с поворотом — одна отмена', same((await sandOf(m)).stones[0], st));
+  await m.evaluate(() => window.__garden.ctx.app.undo()); await step(m, 5); const back = (await sandOf(m)).stones[0]; check('перенос с поворотом — одна отмена', !!back && [1, 2, 3].every((i) => Math.abs(back[i] - st[i]) < 0.02), { st, back }); // положение в записи округлено
   // Системная отмена нового камня
   const n0 = await sandOf(m), q = await at(m, 0, 4.5); await send('touchStart', [[...q, 0]]); await step(m, 20); await send('touchCancel', []); await step(m, 40); check('системная отмена не оставляет камня', same(n0, await sandOf(m)));
   // Рабочая область между панелями, поворот телефона

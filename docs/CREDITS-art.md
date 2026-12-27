@@ -19,5 +19,5 @@
 | moss | ambientCG — [Moss002](https://ambientcg.com/a/Moss002) | CC0 |
 | bamboo, weave, rope, washi, noise | процедурные, созданы для проекта скриптом `prepare.py` | как проект |
 
-Небо, туман, холмы и облака — процедурные шейдеры (`js/art/backdrop.js`), внешних источников нет.
+Небо, туман, холмы и облака — процедурные шейдеры (`src/art/backdrop.ts`), внешних источников нет.
 Исходники 1K в репозиторий не входят; для пересборки положите их в папку как `<id>_d|n|r|a.jpg` (Poly Haven) и `acg/<Id>/…` (ambientCG).

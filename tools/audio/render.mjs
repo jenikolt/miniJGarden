@@ -8,7 +8,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { ROOT } from '../bundle.mjs';
 const arg = Object.fromEntries(process.argv.slice(2).map((a) => { const m = a.match(/^--([^=]+)(?:=(.*))?$/); return m ? [m[1], m[2] ?? true] : [a, true]; }));
-const js = (await build({ absWorkingDir: ROOT, entryPoints: ['tools/audio/entry.js'], bundle: true, format: 'iife', target: ['es2020', 'safari15'], write: false, logLevel: 'error' })).outputFiles[0].text;
+const js = (await build({ absWorkingDir: ROOT, entryPoints: ['tools/audio/entry.ts'], bundle: true, format: 'iife', target: ['es2020', 'safari15'], write: false, logLevel: 'error' })).outputFiles[0].text;
 const OUT = path.join(ROOT, 'qa/audio'), LOCK = path.join(ROOT, '.shot.lock'), nap = (ms) => new Promise((r) => setTimeout(r, ms));
 await mkdir(OUT, { recursive: true });
 for (let i = 0; ; i++) { try { await mkdir(LOCK); break; } catch { const s = await stat(LOCK).catch(() => null); if (s && Date.now() - s.mtimeMs > 150000) await rm(LOCK, { recursive: true, force: true }); if (i === 0) console.log('жду очередь к браузеру…'); await nap(700 + Math.random() * 600); } }

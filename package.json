@@ -7,7 +7,8 @@
   "license": "MIT",
   "scripts": {
     "build": "node tools/build.mjs",
-    "check": "node tools/check-modules.mjs",
+    "typecheck": "tsc --noEmit",
+    "check": "tsc --noEmit && node tools/check-modules.mjs && node tools/test-game.mjs",
     "shot": "node tools/shot.mjs",
     "qa": "node tools/qa.mjs",
     "start": "node tools/serve.mjs"
@@ -16,7 +17,9 @@
     "three": "^0.188.0"
   },
   "devDependencies": {
+    "@types/three": "^0.188.0",
     "esbuild": "^0.28.2",
-    "playwright-core": "^1.66.1"
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2"
   }
 }

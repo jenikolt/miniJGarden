@@ -1,6 +1,6 @@
 """Подготовка текстур: python -I tools/textures/prepare.py <папка с исходниками> <assets/textures>
 На каждый набор — два webp:
-  <имя>_a — альбедо, приведённое к серому среднему 0.40 (линейно): цвет задаёт js/art/materials.js;
+  <имя>_a — альбедо, приведённое к серому среднему 0.40 (линейно): цвет задаёт src/art/materials.ts;
   <имя>_n — R,G нормаль (OpenGL), B шероховатость.
 Картинки заранее перевёрнуты по вертикали: в three.js flipY = false (ImageBitmap в Safari)."""
 import os, site, sys

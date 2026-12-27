@@ -1,12 +1,12 @@
 // tools/test-game.mjs — проверка игровой логики в node: `node tools/test-game.mjs [-v]`. Без браузера и three.
 import assert from 'node:assert/strict';
-import { SAND } from '../js/core/layout.js';
-import { createGame } from '../js/game/index.js';
-import { massOf, groupStones, normalize } from '../js/game/geometry.js';
-import { STONE_DIMS, KIND_SIZE } from '../js/core/stone-kinds.js';
-import { content } from '../js/game/content.js';
-import { KOANS } from '../js/game/koans.js';
-import { THEMES } from '../js/game/themes.js';
+import { SAND } from '../src/core/layout.ts';
+import { createGame } from '../src/game/index.ts';
+import { massOf, groupStones, normalize } from '../src/game/geometry.ts';
+import { STONE_DIMS, KIND_SIZE } from '../src/core/stone-kinds.ts';
+import { content } from '../src/game/content.ts';
+import { KOANS } from '../src/game/koans.ts';
+import { THEMES } from '../src/game/themes.ts';
 
 const verbose = process.argv.includes('-v');
 let failed = 0, passed = 0;

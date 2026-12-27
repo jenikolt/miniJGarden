@@ -1,5 +1,5 @@
 // miniJGarden · tools/check-modules.mjs
-// Проверка бюджета: каждый JS-файл — семантический блок ≤ 800 строк и ≤ 30 000 токенов (байты/3.6).
+// Проверка бюджета: каждый файл кода — семантический блок ≤ 800 строк и ≤ 30 000 токенов (байты/3.6).
 import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,7 +13,7 @@ async function walk(dir) {
     const full = path.join(dir, name);
     const st = await stat(full);
     if (st.isDirectory()) await walk(full);
-    else if (/\.(?:m?js|css|html)$/.test(name) && !name.includes('standalone')) targets.push(full);
+    else if (/\.(?:m?js|ts|css|html)$/.test(name) && !name.includes('standalone')) targets.push(full);
   }
 }
 await walk(ROOT);
@@ -25,8 +25,8 @@ for (const file of targets.sort()) {
   const bytes = Buffer.byteLength(text, 'utf8');
   const approxTokens = Math.round(bytes / 3.6);
   const rel = path.relative(ROOT, file).replace(/\\/g, '/');
-  rows.push({ rel, lines, bytes, approxTokens, js: /\.m?js$/.test(file) });
-  if (/\.m?js$/.test(file) && (lines > 800 || approxTokens > 30000)) bad += 1;
+  rows.push({ rel, lines, bytes, approxTokens, js: /\.(?:m?js|ts)$/.test(file) });
+  if (/\.(?:m?js|ts)$/.test(file) && (lines > 800 || approxTokens > 30000)) bad += 1;
 }
 const pad = (s, n) => String(s).padEnd(n);
 console.log(pad('file', 44), pad('lines', 7), pad('КБ', 8), '~tokens');
@@ -37,6 +37,6 @@ for (const r of rows) {
 const js = rows.filter((r) => r.js);
 const totalLines = js.reduce((a, r) => a + r.lines, 0);
 const large = js.filter((r) => r.lines >= 600 && r.lines <= 800);
-console.log('\nJS files: ' + js.length + ' | total lines: ' + totalLines + ' | semantic blocks 600–800: ' + large.length + ' | limit: 800 lines / 30k tokens');
-if (bad) { console.error('FAIL: ' + bad + ' JS file(s) exceed the semantic size limit.'); process.exitCode = 1; }
-else console.log('OK: all JS modules are within the size limit.');
+console.log('\nFiles: ' + js.length + ' | total lines: ' + totalLines + ' | semantic blocks 600–800: ' + large.length + ' | limit: 800 lines / 30k tokens');
+if (bad) { console.error('FAIL: ' + bad + ' file(s) exceed the semantic size limit.'); process.exitCode = 1; }
+else console.log('OK: all modules are within the size limit.');
