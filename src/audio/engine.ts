@@ -5,7 +5,8 @@ import type { PerspectiveCamera } from 'three';
 import type { PointXYZ, Volumes } from '../core/types.ts';
 import type { Rand } from './dsp.ts';
 
-export type BusName = 'music' | 'nature' | 'fx';
+export type BusName = Exclude<keyof Volumes, 'master'>;
+export const BUSES: BusName[] = ['music', 'wind', 'water', 'shishi', 'plaques', 'chimes', 'life', 'hands'];
 /** Плавная ручка: цель, постоянная времени, момент. */
 export interface Fader { to(v: number, tau: number, now: number): void }
 export interface MixBus { dry: GainNode; send: GainNode; dryK: Knob; sendK: Knob }
@@ -60,7 +61,7 @@ export class Engine {
 
     // группы громкости: сухой вход и посыл
     this.buses = {} as Record<BusName, MixBus>;
-    for (const name of ['music', 'nature', 'fx'] as const) {
+    for (const name of BUSES) {
       const dry = g(), send = g(); dry.connect(this.sum); send.connect(this.rev);
       this.buses[name] = { dry, send, dryK: new Knob(dry.gain, 1), sendK: new Knob(send.gain, 1) };
     }
@@ -109,7 +110,7 @@ export class Engine {
    */
   play(name: string, o: PlayOpts = {}): Voice | null {
     const prio = o.prio ?? 1; if (!this.room(prio)) return null;
-    const ac = this.ac, now = ac.currentTime, t = Math.max(now, o.when ?? now), bus = this.buses[o.bus || 'fx'];
+    const ac = this.ac, now = ac.currentTime, t = Math.max(now, o.when ?? now), bus = this.buses[o.bus || 'hands'];
     let gain = o.gain ?? 0.5, pan = o.pan ?? 0, lp = o.lp ?? 0;
     if (o.x !== undefined) { this.locate(o.x, o.y || 0, o.z!); gain *= this.att; pan = this.pan; lp = lp ? Math.min(lp, this.air) : this.air; }
     const src = ac.createBufferSource(), g = ac.createGain(), p = this.panner(pan);
@@ -130,7 +131,7 @@ export class Engine {
   }
 
   /** Постоянный слой: петля → фильтр → громкость → панорама. Не входит в лимит голосов. */
-  layer(name: string, { bus = 'nature', type = 'lowpass', freq = 8000, q = 0.6, send = 0, rate = 1, gain = 0 }: LayerOpts = {}): Layer {
+  layer(name: string, { bus = 'wind', type = 'lowpass', freq = 8000, q = 0.6, send = 0, rate = 1, gain = 0 }: LayerOpts = {}): Layer {
     const ac = this.ac, src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), p = this.panner(0), b = this.buses[bus];
     src.buffer = this.bank.get(name); src.loop = true;
     f.type = type; src.connect(f).connect(g).connect(p).connect(b.dry);
@@ -148,11 +149,10 @@ export class Engine {
     this.play(name, { bus: o.bus, rate: (o.rate || 1) * 0.997, gain: a * 0.09, pan: clamp(p * 0.5 + 0.35, -0.8, 0.8), lp: 1300, when: now + 0.232, send: 0.6, prio: 0 });
   }
 
-  setVolumes({ master, music, nature }: Partial<Volumes> = {}) {
-    const n = this.now, sq = (v: number) => (clamp(v) / 0.75) ** 1.6; // 0.75 — эталонный баланс, 1 — +4 дБ
-    if (master !== undefined) this.masterK.to(sq(master), 0.08, n);
-    if (music !== undefined) { this.buses.music.dryK.to(sq(music), 0.15, n); this.buses.music.sendK.to(sq(music), 0.15, n); }
-    if (nature !== undefined) { this.buses.nature.dryK.to(sq(nature), 0.15, n); this.buses.nature.sendK.to(sq(nature), 0.15, n); }
+  setVolumes(v: Partial<Volumes> = {}) {
+    const n = this.now, sq = (x: number) => (clamp(x) / 0.75) ** 1.6; // 0.75 — эталонный баланс, 1 — +4 дБ
+    if (v.master !== undefined) this.masterK.to(sq(v.master), 0.08, n);
+    for (const name of BUSES) { const x = v[name], b = this.buses[name]; if (x !== undefined) { b.dryK.to(sq(x), 0.15, n); b.sendK.to(sq(x), 0.15, n); } }
   }
   fadeTo(v: number, sec: number) { const p = this.fade.gain, n = this.now; p.cancelScheduledValues(n); p.setTargetAtTime(v, n, sec / 4); }
 }

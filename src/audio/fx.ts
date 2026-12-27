@@ -23,28 +23,28 @@ export function bindFx({ bus, engine: e, nature, music, sand, live }: FxDeps) {
   // --- сад ---
   on('shishi:knock', (d) => {
     if (!free('knock', 0.25)) return;
-    const o: PlayOpts & PointXYZ = { bus: 'nature', ...at(d, PLACES.shishi.x, PLACES.shishi.z), gain: 0.29 * R.range(0.92, 1.05), rate: R.range(0.985, 1.015), send: 0.42, prio: 3 };
+    const o: PlayOpts & PointXYZ = { bus: 'shishi', ...at(d, PLACES.shishi.x, PLACES.shishi.z), gain: 0.29 * R.range(0.92, 1.05), rate: R.range(0.985, 1.015), send: 0.42, prio: 3 };
     const name = flip('knock1', 'knock2'); e.play(name, o); e.echo(name, o); music.onKnock();
   });
-  on('shishi:pour', (d) => { if (free('pour', 0.5)) e.play('pour', { bus: 'nature', ...at(d, PLACES.shishi.x, PLACES.shishi.z), gain: 0.13, rate: R.range(0.93, 1.06), send: 0.25 }); });
+  on('shishi:pour', (d) => { if (free('pour', 0.5)) e.play('pour', { bus: 'shishi', ...at(d, PLACES.shishi.x, PLACES.shishi.z), gain: 0.13, rate: R.range(0.93, 1.06), send: 0.25 }); });
   on('chime:ring', (d) => {
     const i = Math.abs(Math.round(num(d.index, 0))), p = clamp(num(d.power, 0.5)); if (!free('chime' + i, 0.12)) return;
-    e.play('furin', { bus: 'nature', ...at(d, -3, -1.8), gain: 0.012 + 0.036 * p, rate: (midi(CHIMES[i % CHIMES.length]) / CHIME0) * R.range(0.998, 1.002), lp: 3200 + 5000 * p, send: 0.6 });
+    e.play('furin', { bus: 'chimes', ...at(d, -3, -1.8), gain: 0.012 + 0.036 * p, rate: (midi(CHIMES[i % CHIMES.length]) / CHIME0) * R.range(0.998, 1.002), lp: 3200 + 5000 * p, send: 0.6 });
   });
   on('ema:clack', (d) => {
     const p = clamp(num(d.power, 0.5)); if (!free('ema', 0.045)) return;
-    e.play(flip('ema1', 'ema2'), { bus: 'nature', ...at(d, -6, -1.8), gain: 0.025 + 0.075 * p, rate: R.range(0.86, 1.16), lp: 2600 + 4500 * p, send: 0.28, prio: 0 });
+    e.play(flip('ema1', 'ema2'), { bus: 'plaques', ...at(d, -6, -1.8), gain: 0.025 + 0.075 * p, rate: R.range(0.86, 1.16), lp: 2600 + 4500 * p, send: 0.28, prio: 0 });
   });
-  on('lantern:lit', (d) => { if (free('flame', 0.08)) e.play('flame', { bus: 'nature', ...at(d), gain: 0.075, rate: R.range(0.88, 1.15), send: 0.3, prio: 0 }); });
+  on('lantern:lit', (d) => { if (free('flame', 0.08)) e.play('flame', { bus: 'hands', ...at(d), gain: 0.075, rate: R.range(0.88, 1.15), send: 0.3, prio: 0 }); });
 
   // --- вода и живность ---
   on('koi:splash', (d) => {
     const p = clamp(num(d.power, 0.5)); if (!free('splash', 0.12)) return;
-    e.play(p > 0.55 ? 'splash2' : 'splash1', { bus: 'nature', ...at(d, 7.6, -1), gain: 0.05 + 0.13 * p, rate: R.range(0.9, 1.15) * (1.12 - 0.2 * p), lp: 3500 + 6000 * p, send: 0.3 });
+    e.play(p > 0.55 ? 'splash2' : 'splash1', { bus: 'life', ...at(d, 7.6, -1), gain: 0.05 + 0.13 * p, rate: R.range(0.9, 1.15) * (1.12 - 0.2 * p), lp: 3500 + 6000 * p, send: 0.3 });
   });
-  on('frog:plop', (d) => { if (free('plop', 0.2)) e.play('plop', { bus: 'nature', ...at(d, 7.6, 2), gain: 0.1 + 0.1 * clamp(num(d.power, 0.6)), rate: R.range(0.92, 1.1), send: 0.38, prio: 2 }); });
-  on('cat:purr', (d) => { if (free('purr', 3.2)) e.play('purr', { bus: 'nature', ...at(d, PLACES.catBed.x, PLACES.catBed.z), gain: 0.16, rate: R.range(0.96, 1.04), prio: 2 }); });
-  on('cat:meow', (d) => { if (free('meow', 0.7)) e.play('meow', { bus: 'nature', ...at(d, PLACES.catBed.x, PLACES.catBed.z), gain: 0.085, rate: R.range(0.93, 1.1), send: 0.22, prio: 2 }); });
+  on('frog:plop', (d) => { if (free('plop', 0.2)) e.play('plop', { bus: 'life', ...at(d, 7.6, 2), gain: 0.1 + 0.1 * clamp(num(d.power, 0.6)), rate: R.range(0.92, 1.1), send: 0.38, prio: 2 }); });
+  on('cat:purr', (d) => { if (free('purr', 3.2)) e.play('purr', { bus: 'life', ...at(d, PLACES.catBed.x, PLACES.catBed.z), gain: 0.16, rate: R.range(0.96, 1.04), prio: 2 }); });
+  on('cat:meow', (d) => { if (free('meow', 0.7)) e.play('meow', { bus: 'life', ...at(d, PLACES.catBed.x, PLACES.catBed.z), gain: 0.085, rate: R.range(0.93, 1.1), send: 0.22, prio: 2 }); });
   on('bird:sing', (d) => { const p = at(d, -14, -14); nature.bird(p.x, num(d.y, 4), p.z); });
   on('cricket:chirp', (d) => nature.cricket(d));
 

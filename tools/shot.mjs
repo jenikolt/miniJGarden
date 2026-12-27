@@ -1,5 +1,6 @@
 // tools/shot.mjs — один щадящий рендер: один браузер на всю команду (блокировка), без rAF-цикла.
 // node tools/shot.mjs --only=sky,world --hour=16 --cam=x,y,z,tx,ty,tz --fov=32 --size=1280x800 --steps=30 --eval="js" --out=qa/a.png
+// --view=tea|bridge|sand… — ракурс игры; --look=yaw,pitch[,fov] — куда смотрит сидящий (рад); --land=mist|lake|valley; --ui — оставить кнопки.
 // Несколько ракурсов за один запуск: --cam="…;…" → a-0.png, a-1.png. В --eval доступны G (window.__garden), ctx, THREE; результат печатается.
 import { chromium } from 'playwright-core';
 import { mkdir, rm, readFile, stat } from 'node:fs/promises';
@@ -32,16 +33,18 @@ try {
   const cams = arg.cam ? String(arg.cam).split(';') : [null];
   const out = path.resolve(ROOT, String(arg.out || 'qa/shot.png')); await mkdir(path.dirname(out), { recursive: true });
   for (let i = 0; i < cams.length; i++) {
-    const info = await page.evaluate(async ({ cam, fov, steps, ev, first }) => {
+    const info = await page.evaluate(async ({ cam, fov, steps, ev, first, view, look, land, ui }) => {
       const G = window.__garden, ctx = G.ctx; let result;
       if (cam) { ctx.freeCamera = true; const c = cam.split(',').map(Number); ctx.camera.position.set(c[0], c[1], c[2]); ctx.camera.lookAt(c[3], c[4], c[5]); }
-      if (first && !document.querySelector('.tool')) document.getElementById('boot')?.remove(); // без app заставку убрать некому
+      if (first) { document.getElementById('boot')?.remove(); if (!ui) document.getElementById('ui').style.display = 'none'; }
+      if (first && land) ctx.parts.sky.setLandscape(land, true);
+      if (first && view) { ctx.app.rig.go(view, true); if (look) ctx.app.rig.face(...look.split(',').map(Number)); }
       if (fov) { ctx.camera.fov = +fov; ctx.camera.updateProjectionMatrix(); }
       if (first) { G.step(1 / 30, steps); if (ev) { result = await (new Function('G', 'ctx', 'THREE', 'return (async()=>{' + (/\breturn\b/.test(ev) ? ev : 'return (' + ev + ')') + '})()'))(G, ctx, G.THREE); } }
       ctx.shadowsDirty = true;
       const r = G.step(1 / 30, 1), c0 = performance.now(); for (let k = 0; k < 10; k++) G.step(1 / 30, 1);
       return { calls: r.calls, tris: r.triangles, textures: r.textures, cpuMsPerFrame: +((performance.now() - c0) / 10).toFixed(2), timing: G.timing, result };
-    }, { cam: cams[i], fov: arg.fov, steps: +(arg.steps || 10), ev: arg.eval, first: i === 0 });
+    }, { cam: cams[i], fov: arg.fov, steps: +(arg.steps || 10), ev: arg.eval, first: i === 0, view: arg.view, look: arg.look, land: arg.land, ui: arg.ui });
     const file = cams.length > 1 ? out.replace(/(\.\w+)$/, `-${i}$1`) : out;
     await page.screenshot({ path: file });
     console.log(file, i === 0 ? JSON.stringify(info) : `calls=${info.calls} tris=${info.tris}`);

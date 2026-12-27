@@ -93,6 +93,13 @@ input[type=range]{flex:1.2;accent-color:var(--ink);height:32px;min-width:0;touch
 body.watching .top,body.watching .dock,body.watching .hintline{opacity:0;pointer-events:none!important;visibility:hidden}
 body.watching .wake{display:block}body.watching .wake.on{opacity:1}
 
+.veil{position:fixed;inset:0;background:#1d1812;opacity:0;pointer-events:none;transition:opacity .38s ease}
+body.veiled .veil{opacity:1;transition-duration:.3s}
+body:not([data-place=garden]) :is(#tools,#tray,#stonebar,#harmonyBtn,.title,button[aria-label=Отменить]){display:none!important}
+.placebar .main{background:var(--ink);color:var(--paper);font-weight:600}.placebar .main:disabled{opacity:.45;cursor:default}
+.big.view{text-align:left;padding:12px 16px}.big.view b{display:block}.big.view small{display:block;font-weight:400;font-size:13px;opacity:.75;margin-top:2px}
+.grid3{display:flex;flex-wrap:wrap;gap:8px}.grid3 .chip{border:1.5px solid var(--line)}
+
 .boot{position:fixed;inset:0;display:grid;place-items:center;text-align:center;background:var(--paper);transition:opacity 1.4s,background 1s,visibility 1.4s;z-index:5}
 .boot.ready{background:linear-gradient(rgba(244,238,225,.0),rgba(36,28,18,.5));color:#fff;text-shadow:0 1px 18px rgba(30,20,10,.75)}
 .boot.gone{opacity:0;visibility:hidden}

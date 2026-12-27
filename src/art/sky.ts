@@ -1,5 +1,5 @@
 // art/sky.ts — небо, солнце/луна с плотной тенью по плите, полусфера, окружение для отражений, туман и экспозиция.
-import type { Ctx } from '../core/types.ts';
+import type { Ctx, LandscapeName } from '../core/types.ts';
 import * as THREE from 'three';
 import { PLATE } from '../core/layout.ts';
 import { createPalette } from './palette.ts';
@@ -79,5 +79,6 @@ export function createSky(ctx: Ctx) {
     refreshEnv(dt);
   }
   update(0);
-  return { group, sun, hemi, palette: pal.now, update };
+  let landscape: LandscapeName = 'mist';
+  return { group, sun, hemi, palette: pal.now, update, get landscape() { return landscape; }, setLandscape(name: LandscapeName) { landscape = name; } };
 }

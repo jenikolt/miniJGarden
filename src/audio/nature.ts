@@ -29,9 +29,9 @@ export class Nature {
   steps() {
     const e = this.e, L = this.L;
     return [
-      () => { L.brook = e.layer('brook', { freq: 5200, send: 0.18 }); },
-      () => { L.brook2 = e.layer('brook2', { freq: 5200, send: 0.18 }); },
-      () => { L.pond = e.layer('pondLoop', { freq: 2400, send: 0.12 }); },
+      () => { L.brook = e.layer('brook', { bus: 'water', freq: 5200, send: 0.18 }); },
+      () => { L.brook2 = e.layer('brook2', { bus: 'water', freq: 5200, send: 0.18 }); },
+      () => { L.pond = e.layer('pondLoop', { bus: 'water', freq: 2400, send: 0.12 }); },
       () => { L.wind = e.layer('wind', { freq: 420, q: 0.5 }); },
       () => { L.leaves = e.layer('leaves', { freq: 5000, send: 0.22 }); },
     ];
@@ -47,11 +47,11 @@ export class Nature {
 
     if (now > this.nextDrip) { // редкая внятная капля поверх журчания
       this.nextDrip = now + R.log(1.6, 9);
-      e.play('drip', { bus: 'nature', ...SPOUT, gain: R.range(0.025, 0.07), rate: R.log(0.65, 1.5), send: 0.35, prio: 0 });
+      e.play('drip', { bus: 'water', ...SPOUT, gain: R.range(0.025, 0.07), rate: R.log(0.65, 1.5), send: 0.35, prio: 0 });
     }
     if (gust > 0.45 && now > this.nextCulm) { // стволы бамбука касаются друг друга
       this.nextCulm = now + R.log(0.7, 5);
-      e.play('culm', { bus: 'nature', ...GROVE, x: GROVE.x + R.bi() * 2.5, gain: 0.05 + 0.07 * R() * gust, rate: R.log(0.8, 1.3), send: 0.4, prio: 0 });
+      e.play('culm', { bus: 'wind', ...GROVE, x: GROVE.x + R.bi() * 2.5, gain: 0.05 + 0.07 * R() * gust, rate: R.log(0.8, 1.3), send: 0.4, prio: 0 });
     }
     if (now > this.nextBird) {
       this.nextBird = now + (night > 0.6 ? R.range(70, 160) : R.range(26, 75));
@@ -69,7 +69,7 @@ export class Nature {
 
   bug(name: BugName, x: number, y: number, z: number, rate: number, k: number) {
     const n = clamp((this.env.night - 0.05) * 1.4); if (n <= 0) return;
-    this.e.play(name, { bus: 'nature', x, y, z, gain: (name === 'korogi' ? 0.024 : 0.017) * n * k, rate, send: 0.3, prio: 0 });
+    this.e.play(name, { bus: 'life', x, y, z, gain: (name === 'korogi' ? 0.024 : 0.017) * n * k, rate, send: 0.3, prio: 0 });
   }
   cricket(p: Partial<PointXYZ>) { // событие аниматора
     const now = this.e.now; if (now - this.lastBug < 1.1) return; this.lastBug = now;
@@ -79,6 +79,6 @@ export class Nature {
     const now = this.e.now, R = this.R; if (now - this.lastBird < 5) return; this.lastBird = now;
     const n = this.env.night, name: BirdName = n > 0.6 ? 'owl' : R.pick(['uguisu', 'uguisu', 'tit', 'robin', 'dove']);
     const g = { owl: 0.045, uguisu: 0.055, tit: 0.03, robin: 0.034, dove: 0.07 }[name];
-    this.e.play(name, { bus: 'nature', x, y, z, gain: g * k, rate: R.range(0.96, 1.05), send: 0.75, lp: 6500, prio: 1 });
+    this.e.play(name, { bus: 'life', x, y, z, gain: g * k, rate: R.range(0.96, 1.05), send: 0.75, lp: 6500, prio: 1 });
   }
 }

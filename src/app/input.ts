@@ -42,10 +42,14 @@ export function createInput(ctx: Ctx, rig: Rig, ui: InputHost) {
     aim(x, y); const h = ray.intersectObject(S().ops.group, true)[0]; if (!h) return null;
     let o: THREE.Object3D | null = h.object; while (o && !o.userData.stone) o = o.parent; return o ? { st: o.userData.stone, point: h.point, normal: h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : null, dist: h.distance } : null;
   }
-  function tapWorld(x: number, y: number) {
+  /** Что из живого и трогаемого под пальцем. */
+  function touchable(x: number, y: number, parts: readonly ('life' | 'props' | 'world' | 'flora' | 'tea')[]) {
     aim(x, y); const targets: THREE.Object3D[] = [];
-    for (const k of ['life', 'props', 'world', 'flora'] as const) ctx.parts[k]?.group?.traverse((o) => { if (o.userData.action && o.visible) targets.push(o); });
-    const hit = ray.intersectObjects(targets, true)[0]; let object: THREE.Object3D | null = null, point: THREE.Vector3 | null = null;
+    for (const k of parts) ctx.parts[k]?.group?.traverse((o) => { if (o.userData.action && o.visible) targets.push(o); });
+    return ray.intersectObjects(targets, true)[0];
+  }
+  function tapWorld(x: number, y: number) {
+    const hit = touchable(x, y, ['life', 'props', 'world', 'flora', 'tea']); let object: THREE.Object3D | null = null, point: THREE.Vector3 | null = null;
     if (hit) { object = hit.object; while (object && !object.userData.action) object = object.parent; point = hit.point.clone(); }
     if (!point) { // шагаем лучом до рельефа или воды
       const o = ray.ray.origin, d = ray.ray.direction; let t = Math.max(0, (3 - o.y) / d.y); if (d.y >= -0.01) return;
@@ -100,7 +104,7 @@ export function createInput(ctx: Ctx, rig: Rig, ui: InputHost) {
     if (ptrs.size > 2) return;
     downAt = e.timeStamp; moved = 0; gesture = { mode: 'orbit' };
     if (e.button === 1 || e.button === 2) { gesture = { mode: e.button === 1 || e.shiftKey ? 'pan' : 'orbit' }; moved = 99; return; }
-    if (api.viewOnly) return; // созерцание: только камера и касания двора
+    if (api.viewOnly || rig.place !== 'garden') return; // созерцание, чай, мостик: только взгляд и касания двора
     const t = api.tool, touch = e.pointerType !== 'mouse'; let hit = hitStone(e.clientX, e.clientY), p = onSand(e.clientX, e.clientY, 0.12);
     if (hit && covered(e.clientX, e.clientY, hit.dist)) hit = null;
     if (p && covered(e.clientX, e.clientY, ctx.camera.position.distanceTo(new THREE.Vector3(p.x, SAND.y, p.z)))) p = null;
@@ -161,7 +165,7 @@ export function createInput(ctx: Ctx, rig: Rig, ui: InputHost) {
     else if (g.mode === 'orbit' && moved < 7) { ui.select(null); tapWorld(e.clientX, e.clientY); }
   }
   function hover(x: number, y: number) {
-    if (!api.enabled) return; if (api.viewOnly) { el.style.cursor = 'default'; return; } const p = onSand(x, y, 0.05), hit = p && ['hand', 'stone', 'ring', 'bush'].includes(api.tool) ? hitStone(x, y) : null;
+    if (!api.enabled) return; if (api.viewOnly) { el.style.cursor = 'default'; return; } if (rig.place !== 'garden') { el.style.cursor = touchable(x, y, ['tea']) ? 'pointer' : 'grab'; return; } const p = onSand(x, y, 0.05), hit = p && ['hand', 'stone', 'ring', 'bush'].includes(api.tool) ? hitStone(x, y) : null;
     api.hover = p; el.style.cursor = hit ? (api.tool === 'hand' || api.tool === 'stone' ? 'grab' : 'pointer') : p && api.tool !== 'hand' ? 'crosshair' : 'default';
   }
   el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);

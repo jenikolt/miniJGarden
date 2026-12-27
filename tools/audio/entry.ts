@@ -61,7 +61,7 @@ function mixScript(withPlay: boolean): Script {
 }
 const JOBS: Record<string, Job> = {
   mixEvening: { sec: 90, hour: 18.6, script: () => mixScript(true) }, mixNight: { sec: 60, hour: 22, script: () => mixScript(false) }, mixDay: { sec: 60, hour: 11, script: () => mixScript(false) },
-  music: { sec: 150, hour: 18.6, script: () => mixScript(false), vol: { nature: 0 } }, nature: { sec: 60, hour: 21, script: () => mixScript(false), vol: { music: 0 } },
+  music: { sec: 150, hour: 18.6, script: () => mixScript(false), vol: { wind: 0, water: 0, shishi: 0, plaques: 0, chimes: 0, life: 0 } }, nature: { sec: 60, hour: 21, script: () => mixScript(false), vol: { music: 0 } },
   rake5: { sec: 5, fxOnly: true, script: () => strokes('rake5', 0.3, 3.8) }, rake3: { sec: 5, fxOnly: true, script: () => strokes('rake3', 0.3, 3.8) }, stick: { sec: 5, fxOnly: true, script: () => strokes('stick', 0.3, 3.8, 1) }, smooth: { sec: 5, fxOnly: true, script: () => strokes('smooth', 0.3, 3.8) }, ring: { sec: 5, fxOnly: true, script: () => strokes('ring', 0.3, 3.8, 1) },
 };
 for (const [k, l] of Object.entries(FX)) JOBS[k] = { sec: TAIL[k] || 3, fxOnly: true, script: () => once(l) };

@@ -60,6 +60,17 @@ export interface BusEvents {
   'save:ok': void; 'save:error': void;
   'pointer:first': void; 'pointer:tap': PointXZ & { point: THREE.Vector3; object: THREE.Object3D | null };
   'ui:click': void; 'ui:open': void; 'ui:close': void;
+  /** Взгляд перешёл в сад или на место от первого лица (в темноте занавеса). */
+  'view:change': { view: Place };
+  'tea:state': { phase: TeaPhase; level: number };
+  /** on — струя пошла или кончилась. */
+  'tea:pour': PointXYZ & { on: boolean };
+  /** Глоток: в момент, когда чай попал в рот. left — сколько осталось, 0..1. */
+  'tea:sip': PointXYZ & { left: number };
+  /** Посуда: lift — взяли, set — поставили. */
+  'tea:ware': PointXYZ & { what: 'pot' | 'cup'; move: 'lift' | 'set' };
+  /** Створки поехали: open — раскрываются. */
+  'shoji:slide': PointXYZ & { open: boolean };
   'game:principle': { id: string; on: boolean; title: string }; 'game:milestone': Milestone; 'game:koan': { text: string }; 'game:progress': void;
 }
 export type BusEvent = keyof BusEvents;
@@ -69,6 +80,11 @@ export interface Bus {
   emit<K extends BusEvent>(type: K, ...data: Payload<K>): void;
 }
 export interface Milestone { id: string; title: string; text: string }
+
+// ---- места от первого лица ----
+export type Place = 'garden' | 'tea' | 'bridge';
+export type TeaPhase = 'empty' | 'pouring' | 'full' | 'sipping';
+export type LandscapeName = 'mist' | 'lake' | 'valley';
 
 // ---- среда ----
 export type TimeOfDay = 'dawn' | 'day' | 'evening' | 'night';
@@ -93,19 +109,44 @@ export interface Models { has(name: string): boolean; get(name: string): THREE.O
 export interface Part { group?: THREE.Object3D; update?(dt: number, t: number): void }
 export interface WorldPart extends Part {
   group: THREE.Group; ripple(x: number, z: number, power?: number): void; bridgeY(x: number): number; shoreStones: ShoreStone[]; setLamps(list: THREE.Vector4[]): void;
+  /** Раздвинуть створки сёдзи перед столиком (или вернуть как было). */
+  setShoji(open: boolean, instant?: boolean): void;
 }
 export interface ShoreStone extends PointXZ { r: number }
 export interface FloraPart extends Part { group: THREE.Group; makeBush(kind: GreenKind, seed: number): THREE.Object3D | null }
 export interface LifePart extends Part { /** Бабочка, за которой следит кот. */ lure: PointXYZ }
-export interface AudioPart extends Part { unlock(): void; setEnabled(on: boolean): void; setVolumes(v: Partial<Volumes>): void }
-export interface Volumes { master: number; music: number; nature: number }
+export interface AudioPart extends Part { unlock(): void; setEnabled(on: boolean): void; setVolumes(v: Partial<Volumes>): void; /** Короткий пример группы, когда двигают её ползунок. */ preview(group: keyof Volumes): void }
+/** Громкости 0..1; 0.75 — задуманный баланс. */
+export interface Volumes {
+  master: number; music: number;
+  /** ветер, листва, стволы бамбука */ wind: number;
+  /** ручей, пруд, капли */ water: number;
+  /** удар бамбука сиси-одоси */ shishi: number;
+  /** стук деревянных табличек эма */ plaques: number;
+  /** колокольчики фурин */ chimes: number;
+  /** птицы, сверчки, кот, лягушка, карпы */ life: number;
+  /** песок, камни, чай, сёдзи, интерфейс */ hands: number;
+}
 
 /** Пока двор собирается, части появляются по одной: читать через ?. */
 /** Небо отдаёт цвета текущего часа: по ним красится отражение в пруду. */
-export interface SkyPart extends Part { palette: Record<'zen' | 'mid' | 'hor' | 'sun', THREE.Color> }
+export interface SkyPart extends Part {
+  readonly landscape: LandscapeName;
+  /** Сменить вид за оградой; instant — без растворения. */
+  setLandscape(name: LandscapeName, instant?: boolean): void;
+  palette: Record<'zen' | 'mid' | 'hor' | 'sun', THREE.Color>;
+}
+/** Чаепитие. Живёт на столике в комнате; работает, пока игрок сидит за ним. */
+export interface TeaPart extends Part {
+  group: THREE.Group; readonly phase: TeaPhase; readonly level: number;
+  /** Следующее уместное действие: пусто — налить, налито — глоток. false — сейчас нельзя. */
+  next(): boolean;
+  /** Сел за столик или встал: незаконченное движение завершается сразу. */
+  setActive(on: boolean): void;
+}
 export interface Parts {
   mats?: Mats; sky?: SkyPart; world?: WorldPart; flora?: FloraPart; props?: Part; life?: LifePart; audio?: AudioPart;
-  sand?: import('../sand/index.ts').SandPart; game?: import('../game/index.ts').Game;
+  sand?: import('../sand/index.ts').SandPart; tea?: TeaPart; game?: import('../game/index.ts').Game;
 }
 export type PartKey = keyof Parts;
 

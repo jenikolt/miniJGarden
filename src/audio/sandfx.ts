@@ -26,7 +26,7 @@ export class SandVoice {
 
   update(dt: number) {
     const e = this.e, now = e.now;
-    if (!this.h) { if (!this.on) return; this.h = e.layer('hiss', { bus: 'fx', type: 'bandpass', freq: 1200, q: 0.55, send: 0.08 }); this.g = e.layer('grit', { bus: 'fx', type: 'bandpass', freq: 2800, q: 0.7, send: 0.08 }); this.acc = 1; }
+    if (!this.h) { if (!this.on) return; this.h = e.layer('hiss', { bus: 'hands', type: 'bandpass', freq: 1200, q: 0.55, send: 0.08 }); this.g = e.layer('grit', { bus: 'hands', type: 'bandpass', freq: 2800, q: 0.7, send: 0.08 }); this.acc = 1; }
     this.acc += dt; if (this.acc < 0.035) return; this.acc = 0;
     if (now - this.lastT > 0.12) this.on = false;
     const { h, g, tool: T } = this as SandVoice & { h: Layer; g: Layer }; // петли заводятся парой

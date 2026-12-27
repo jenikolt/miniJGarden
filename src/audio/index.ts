@@ -10,7 +10,7 @@ declare global { // старый и новый Safari
 
 export function createAudio(ctx: SoundCtx & { quality: Pick<Quality, 'mobile'> }) {
   const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
-  const vol: Volumes = { master: 0.75, music: 0.75, nature: 0.75 };
+  const vol: Volumes = { master: 0.75, music: 0.75, wind: 0.75, water: 0.75, shishi: 0.75, plaques: 0.75, chimes: 0.75, life: 0.75, hands: 0.75 };
   let ac: AudioContext | null = null, sc: Soundscape | null = null, enabled = true, offTimer = 0;
   const hidden = () => typeof document !== 'undefined' && document.hidden;
   const live = () => !!ac && enabled && ac.state === 'running';
@@ -51,6 +51,7 @@ export function createAudio(ctx: SoundCtx & { quality: Pick<Quality, 'mobile'> }
       if (enabled) unlock(); else if (sc) { sc.fadeTo(0, 0.5); suspendSoon(700); } // выключенный звук не тратит CPU
     },
     setVolumes(v: Partial<Volumes> = {}) { for (const k in vol) if (Number.isFinite(v[k as keyof Volumes])) vol[k as keyof Volumes] = Math.min(1, Math.max(0, v[k as keyof Volumes]!)); sc?.setVolumes(vol); },
+    preview(_group: keyof Volumes) { /* пример группы — звукорежиссёр */ },
     update(dt: number, t: number) { if (live()) sc!.update(dt, t); },
   };
 }

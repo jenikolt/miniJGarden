@@ -10,6 +10,7 @@ import { createWorld } from './world/index.ts';
 import { createFlora } from './decor/flora/index.ts';
 import { createProps } from './decor/props/index.ts';
 import { createLife } from './life/index.ts';
+import { createTea } from './tea/index.ts';
 import { createSand } from './sand/index.ts';
 import { createAudio } from './audio/index.ts';
 import { createGame } from './game/index.ts';
@@ -60,6 +61,7 @@ async function boot() {
   await add('flora', createFlora, 0.6, 'Сажаем сосну и мох');
   await add('props', createProps, 0.75, 'Развешиваем фонарики');
   await add('life', createLife, 0.85, 'Выпускаем карпов');
+  await add('tea', createTea, 0.88, 'Греем чайник');
   await add('audio', createAudio, 0.92, 'Слушаем воду');
   await add('game', createGame, 0.95, 'Вспоминаем правила');
   await app.start?.(); // сохранённый сад должен быть на месте до «Готово»

@@ -29,6 +29,7 @@ export function createWorld(ctx: Ctx) {
 
   return {
     group, groundMesh: ground, waterMesh: water.mesh, waterY: POND.waterY,
+    setShoji(_open: boolean, _instant?: boolean) { /* створки — архитектор */ },
     ripple: water.ripple, setLamps: water.setLamps, bridgeY, shoreStones: stones,
     eaveBeam: { ...HOUSE.eave, thickness: 0.05 },
     update(dt: number, t: number) { water.update(dt, t); interior.update(dt, t); },
