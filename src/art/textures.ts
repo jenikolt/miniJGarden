@@ -61,9 +61,9 @@ const BYTES = {
 export type TextureName = keyof typeof BYTES;
 
 /** Байты → ImageBitmap; запасной путь через <img> для старых WebKit. Картинки уже перевёрнуты, flipY не нужен. */
-async function decode(bytes: Uint8Array) {
+export async function decode(bytes: Uint8Array): Promise<ImageBitmap | HTMLImageElement> {
   const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'image/webp' });
-  if (typeof createImageBitmap === 'function') { try { return await createImageBitmap(blob); } catch { /* ниже запасной путь */ } }
+  if (typeof createImageBitmap === 'function') { try { return await createImageBitmap(blob, { premultiplyAlpha: 'none' }); } catch { /* ниже запасной путь */ } }
   const url = URL.createObjectURL(blob), img = new Image();
   try { img.src = url; await img.decode(); return img; } finally { URL.revokeObjectURL(url); }
 }

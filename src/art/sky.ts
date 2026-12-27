@@ -5,6 +5,7 @@ import { PLATE } from '../core/layout.ts';
 import { createPalette } from './palette.ts';
 import type { Palette } from './palette.ts';
 import { createBackdrop } from './backdrop.ts';
+import { createLandscapes } from './landscape/index.ts';
 
 /** Маленькая сцена-градиент для PMREM: небо, свет у горизонта, зелень сада снизу. Дешевле и ровнее настоящего купола. */
 function createEnvironment(ctx: Ctx, pal: { now: Palette }) {
@@ -52,13 +53,14 @@ export function createSky(ctx: Ctx) {
   const { env, scene, renderer, quality } = ctx;
   const group = new THREE.Group(); group.name = 'sky';
   const pal = createPalette(); pal.sample(env.hour);
-  const back = createBackdrop(ctx, pal, ctx.mats.textures.noise);
+  const weights = new THREE.Vector3(1, 0, 0); // доли тумана, озера и леса под садом
+  const back = createBackdrop(ctx, pal, ctx.mats.textures.noise, weights), land = createLandscapes(ctx, pal, ctx.mats.textures.noise, weights);
 
   const sun = new THREE.DirectionalLight(0xffffff, 3);
   sun.castShadow = true; sun.shadow.mapSize.set(quality.shadowSize, quality.shadowSize);
   sun.shadow.bias = -0.0002; sun.shadow.radius = quality.mobile ? 1.5 : 2.2;
   const hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, 1);
-  group.add(sun, sun.target, hemi, back.dome, back.hills);
+  group.add(sun, sun.target, hemi, back.dome, land.group);
 
   scene.background = null;
   scene.fog = new THREE.Fog(0xffffff, 26, 150);
@@ -74,11 +76,10 @@ export function createSky(ctx: Ctx) {
       (scene.fog as THREE.Fog).color.copy(p.mist).multiplyScalar(0.9 / p.exp); (scene.fog as THREE.Fog).near = 30 - 4 * p.fog; (scene.fog as THREE.Fog).far = 190 - 45 * p.fog;
       renderer.setClearColor(p.mist);
       if (last.distanceToSquared(env.sunDir) > 1e-7) { last.copy(env.sunDir); fitShadow(sun, env.sunDir); }
-      back.update();
+      back.update(); land.light();
     }
-    refreshEnv(dt);
+    refreshEnv(dt); land.update(dt);
   }
   update(0);
-  let landscape: LandscapeName = 'mist';
-  return { group, sun, hemi, palette: pal.now, update, get landscape() { return landscape; }, setLandscape(name: LandscapeName) { landscape = name; } };
+  return { group, sun, hemi, palette: pal.now, update, get landscape() { return land.name; }, setLandscape(name: LandscapeName, instant = false) { land.set(name, instant); } };
 }

@@ -4,6 +4,7 @@ import type { Ctx, Mats, Uniforms } from '../core/types.ts';
 import * as THREE from 'three';
 import { createTextures } from './textures.ts';
 import type { TextureName } from './textures.ts';
+import { loadAllLands } from './landscape/index.ts';
 import { applySurface } from './surface.ts';
 
 const MEAN = 0.4; // линейное среднее альбедо-карт (tools/textures/prepare.py)
@@ -42,6 +43,7 @@ const T: Record<string, SurfaceDef> = {
   pineNeedle: { c: 0x47683c, t: 'washi', n: 0.4, r: 0.8, a: 0xbcd4c0, b: 0xfff4cc, s: 0.5, leaf: 0.5, side: 2 },
   ceramic:    { c: 0xd6cfbe, t: 'washi', n: 0.25, r: 0.26, env: 1.2, a: 0xf2f2f0, b: 0xffffff, s: 1.3 },
   fur:        { c: 0xffffff, t: null, r: 1.0, a: 0xfaf9f8, b: 0xffffff, s: 1.5, fuzz: 0.8 },
+  skin:       { c: 0xe8c4a8, t: null, r: 0.78, env: 0.7, a: 0xfaf0ea, b: 0xffffff, s: 6 },
   plain:      { c: 0xffffff, t: null, r: 0.85, a: 0xffffff, b: 0xffffff, s: 0.5 },
 };
 
@@ -75,7 +77,7 @@ export function createMaterials(ctx: Ctx): Mats {
   }
 
   return {
-    ready: tex.ready,
+    ready: ctx.QA ? Promise.all([tex.ready, loadAllLands()]) : tex.ready,
     names: Object.keys(T),
     get(name: string) { if (!map.has(name)) map.set(name, build(name)); return map.get(name)!; },
     /** Набор карт для своих материалов: textures.get('rock') → {map, normalMap (B — шероховатость), tile}. */
