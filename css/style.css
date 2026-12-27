@@ -49,6 +49,8 @@ body.night{--paper:#e6ddcb;--paper2:#d8cdb8}
 .toast{position:absolute;left:50%;top:calc(140px + var(--st));transform:translate(-50%,10px);width:max-content;max-width:min(420px,calc(100% - 48px));text-align:center;color:#fbf5e8;background:rgba(43,39,34,.82);border-radius:22px;padding:16px 26px 18px;opacity:0;transition:opacity 1s,transform 1.4s;pointer-events:none!important}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 .toast:empty{display:none}
+body.reading .toast,body.reading .hintline{opacity:0;transition-duration:.2s}
+body.no-number .harmony span{display:none}
 .toast b{display:block;font:600 28px/1.15 Cormorant,serif}
 .toast p{margin:6px 0 0;font-size:15px;white-space:pre-line}
 .toast.koan p{margin:0;font:600 24px/1.3 Cormorant,serif}
@@ -105,7 +107,13 @@ body.watching .wake{display:block}body.watching .wake.on{opacity:1}
 .enter{background:var(--paper);color:var(--ink);text-shadow:none;font-weight:600;font-size:17px;padding:15px 34px;border-radius:30px;box-shadow:var(--sh)}
 .boot small{display:block;margin-top:12px;font-size:14px}
 
+/* На широком экране достижения уходят к краю и не закрывают песок */
+@media(min-width:900px){
+  .toast:not(.koan){left:auto;right:calc(14px + var(--sr));top:calc(82px + var(--st));max-width:300px;padding:12px 20px 14px;transform:translate(0,10px)}
+  .toast.on:not(.koan){transform:none}.toast:not(.koan) b{font-size:23px}.toast:not(.koan) p{font-size:14px;margin-top:4px}
+}
 @media(max-width:640px){
+  .chip{padding:0 10px}.sep{margin:8px 1px}
   .title span{display:none}.title b{font-size:22px}
   .harmony{width:50px;height:50px}.harmony svg{width:44px;height:44px}.harmony span{font-size:18px;line-height:50px}
   .top{gap:9px;left:calc(10px + var(--sl));right:calc(10px + var(--sr));top:calc(8px + var(--st))}
