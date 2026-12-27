@@ -17,7 +17,7 @@
   <link rel="stylesheet" href="./css/fonts.css">
   <link rel="stylesheet" href="./css/style.css">
 </head>
-<body data-ready="false" data-tool="hand">
+<body data-ready="false" data-tool="hand" data-place="garden">
   <canvas id="stage" role="img" aria-label="Японский дворик: песчаный сад камней перед домиком, пруд с карпами и мостиком, бамбуковая ограда"></canvas>
   <div id="ui" hidden>
     <header class="top">
@@ -30,6 +30,7 @@
     </header>
     <div class="hintline" id="hintline" aria-live="polite"></div>
     <div class="dock">
+      <div class="stonebar placebar" id="placebar" hidden></div>
       <div class="stonebar" id="stonebar" hidden></div>
       <div class="tray" id="tray" hidden></div>
       <nav class="tools" id="tools" aria-label="Инструменты"></nav>
@@ -38,6 +39,7 @@
     <aside class="sheet" id="sheet" aria-hidden="true" inert><div class="sheet-body" id="sheetBody"></div></aside>
     <button type="button" class="wake" id="wake" hidden>Вернуться в сад</button>
   </div>
+  <div class="veil" id="veil"></div>
   <div class="boot" id="boot">
     <div class="boot-in">
       <div class="boot-kanji" lang="ja" aria-hidden="true">石庭</div>
