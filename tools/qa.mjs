@@ -4,14 +4,14 @@
 import { chromium } from 'playwright-core';
 import http from 'node:http'; import path from 'node:path';
 import { readFile, mkdir, rm, writeFile } from 'node:fs/promises'; import { pathToFileURL } from 'node:url';
-import { spawn } from 'node:child_process'; import { ROOT } from './bundle.mjs'; import * as garden from './qa-garden.mjs';
+import { spawn } from 'node:child_process'; import { ROOT } from './bundle.mjs'; import * as sandParts from './qa-garden.mjs'; import { places } from './qa-places.mjs'; const garden = { ...sandParts, places };
 const remote = process.argv.find((a) => a.startsWith('--url='))?.slice(6);
 const part = process.argv.find((a) => a.startsWith('--part='))?.slice(7);
 const LOCK = path.join(ROOT, '.shot.lock'), SHOTS = path.join(ROOT, 'qa/shots'); await mkdir(SHOTS, { recursive: true });
 if (!part) { // дирижёр: независимые части параллельно, замер CPU — отдельно, чтобы цифры были честными
   for (;;) { try { await mkdir(LOCK); break; } catch { await new Promise((r) => setTimeout(r, 1000)); } }
   const run = (p) => new Promise((ok) => { const c = spawn(process.execPath, [process.argv[1], '--part=' + p, ...(remote ? ['--url=' + remote] : [])]); let o = ''; c.stdout.on('data', (d) => (o += d)); c.stderr.on('data', (d) => (o += d)); c.on('close', (code) => { console.log(`[${p}]\n${o.trimEnd()}`); ok(code); }); });
-  const codes = await Promise.all(['desktop', 'mobile', ...(remote ? [] : ['file']), 'pwa', 'edit', 'touch', 'store'].map(run)); codes.push(await run('live')); await rm(LOCK, { recursive: true, force: true }); const bad = codes.filter(Boolean).length; console.log(bad ? `ПРОВАЛЕНО частей: ${bad}` : 'Все части пройдены'); process.exit(bad ? 1 : 0);
+  const codes = await Promise.all(['desktop', 'mobile', ...(remote ? [] : ['file']), 'pwa', 'edit', 'touch', 'store', 'places'].map(run)); codes.push(await run('live')); await rm(LOCK, { recursive: true, force: true }); const bad = codes.filter(Boolean).length; console.log(bad ? `ПРОВАЛЕНО частей: ${bad}` : 'Все части пройдены'); process.exit(bad ? 1 : 0);
 }
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
 const site = path.join(ROOT, 'qa/site'); let online = true;
@@ -29,7 +29,7 @@ try {
   if (part === 'desktop') {
   const pg = await browser.newPage({ viewport: { width: 1280, height: 800 } }); watch(pg, 'desktop');
   const t0 = Date.now(); await pg.goto(base + '?qa'); await ready(pg); check('загрузка', true, Date.now() - t0 + ' мс'); await step(pg, 5); await pg.screenshot({ path: SHOTS + '/01-boot.png' });
-  check('части собраны', (await pg.evaluate(() => Object.keys(window.__garden.ctx.parts).length)) === 9); await pg.click('#enter'); await pg.waitForTimeout(1000); await step(pg, 160);
+  check('части собраны', (await pg.evaluate(() => Object.keys(window.__garden.ctx.parts).length)) === 10); await pg.click('#enter'); await pg.waitForTimeout(1000); await step(pg, 160);
   const drag = async (a, b, n = 14, each = 3) => { await pg.mouse.move(...a); await pg.mouse.down(); await step(pg, 3); for (let i = 1; i <= n; i++) { await pg.mouse.move(a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n); await step(pg, each); } await pg.mouse.up(); await step(pg, 45); };
   await pg.click('button[aria-label="Камни"]'); await pg.click('.card:has-text("Стоячий")'); await step(pg, 40); await drag(await at(pg, -3, 2.6), await at(pg, -3.4, 2.3), 6);
   await pg.click('.card:has-text("Лежачий")'); await drag(await at(pg, -2, 3), await at(pg, -2.3, 3), 4); await pg.click('.card:has-text("Плоский")'); await drag(await at(pg, 1, 4), await at(pg, 1.2, 4.1), 4);

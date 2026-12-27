@@ -102,7 +102,7 @@ body:not([data-place=garden]) :is(#tools,#tray,#stonebar,#harmonyBtn,.title,butt
 
 .boot{position:fixed;inset:0;display:grid;place-items:center;text-align:center;background:var(--paper);transition:opacity 1.4s,background 1s,visibility 1.4s;z-index:5}
 .boot.ready{background:linear-gradient(rgba(244,238,225,.0),rgba(36,28,18,.5));color:#fff;text-shadow:0 1px 18px rgba(30,20,10,.75)}
-.boot.gone{opacity:0;visibility:hidden}
+.boot.gone{pointer-events:none;opacity:0;visibility:hidden}
 .boot-kanji{font:400 74px/1 "Yu Mincho","Hiragino Mincho ProN","Noto Serif CJK JP",serif;color:var(--red);transition:color 1s}
 .ready .boot-kanji{color:#fff}
 .boot h1{font:600 54px/1.1 Cormorant,serif;margin:14px 0 0}

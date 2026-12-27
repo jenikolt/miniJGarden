@@ -33,7 +33,7 @@ export function buildEngawa(ctx: Ctx, batch: Batch) {
   for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const p = new THREE.Vector3(sx * 0.315, 0.05, sz * 0.265).applyMatrix4(mat4(c.x, cy, c.z, 0, 0.08)); add(new THREE.ConeGeometry(0.018, 0.06, 7), 'cloth', mat4(p.x, p.y, p.z, sz * 1.1, 0, -sx * 1.1), ochre); }
 
   // столик и чай
-  const tx = -6.35, tz = -2.98, th = 0.235; add(box(0.68, 0.028, 0.4, 0.007), 'woodDark', mat4(tx, Y + th, tz, 0, -0.06), 0xe8c8a8);
+  const tx = -8.35, tz = -2.98, th = 0.235; add(box(0.68, 0.028, 0.4, 0.007), 'woodDark', mat4(tx, Y + th, tz, 0, -0.06), 0xe8c8a8);
   for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) add(box(0.032, th - 0.01, 0.032, 0.005), 'woodDark', mat4(tx + sx * 0.29, Y + (th - 0.01) / 2, tz + sz * 0.155 - sx * 0.0174, 0, -0.06, sx * 0.05));
   for (const s of [-1, 1]) add(box(0.56, 0.03, 0.014), 'woodDark', mat4(tx, Y + th - 0.034, tz + s * 0.155, 0, -0.06));
   const top = Y + th + 0.014; add(cyl(0.098, 0.092, 0.008, 22), 'wood', mat4(tx - 0.08, top + 0.004, tz - 0.02), 0xd8b890);

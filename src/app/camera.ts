@@ -35,7 +35,7 @@ export function createCameraRig(ctx: Ctx) {
     if (was !== place) ctx.bus.emit('view:change', { view: place });
   }
   function turn(dx: number, dy: number) {
-    if (place === 'garden') return; const s = SEATS[place], k = (aim.fov * D) / innerHeight * 1.15;
+    if (place === 'garden') return; const s = SEATS[place], k = ((aim.fov * D) / Math.min(innerHeight, innerWidth)) * 1.15;
     aim.yaw += dx * k; aim.pitch = clamp(aim.pitch + dy * k, s.pitch[0], s.pitch[1]);
   }
   function seatedPose(dt: number) {
